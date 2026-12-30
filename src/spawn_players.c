@@ -385,7 +385,7 @@ void func_80039AE4(void) {
                 D_8016557A = -0xA;
 #ifdef TARGET_NDS
                 // Karts further away move like those that aren't in view, without the full physics
-                D_8016557C = 0x1F4;
+                D_8016557C = 0x2BC;
 #else
                 D_8016557C = 0x384;
 #endif

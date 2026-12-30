@@ -1,4 +1,4 @@
-# Nintendo DS(i) port
+# Nintendo DS port
 
 This port compiles the decompiled game code natively for the ARM9 of the DS and runs the original
 main loop (`thread5_game_loop`). There is no emulation of the N64 CPU. Only the parts of the N64
@@ -9,9 +9,10 @@ No assets are included. You need your own dump of the US version of the game.
 ## Requirements to play
 
 - A **DSi, or a 3DS/2DS in DSi mode**, with a way to run homebrew from the SD card (such as TWiLight
-  Menu++ or nds-bootstrap). An original DS or DS Lite only shows an error message: 4 MB of RAM isn't
-  enough, and the port also relies on the faster CPU of the DSi.
-- Or an emulator with DSi support.
+  Menu++ or nds-bootstrap). This is the recommended way to play, as its CPU is twice as fast.
+- Or an **original DS or DS Lite** with a flashcard. The same file works on both, but the game is slow
+  there; see [State](#state).
+- Or an emulator.
 
 ## Building
 
@@ -81,7 +82,7 @@ Holding L + R + START + SELECT exits the game.
 
 ## Saves
 
-The EEPROM is stored in `/data/mk64-nds/mk64.sav` on the SD card. Without an SD card the game works,
+The EEPROM is stored in `/data/mk64-nds/mk64.sav` on the SD card (or the one in the flashcard). Without an SD card the game works,
 but doesn't save.
 
 ## State
@@ -93,8 +94,18 @@ a race, the award ceremony, credits, music, sound effects and saves.
 
 Known problems:
 
-- Races run at about 26 fps in the emulator, which doesn't model cache misses, so expect less on a
-  console. Game speed doesn't depend on it, unless it drops below 12 fps.
+- Speed. These are estimates from an emulator with a rough model of the caches and the main RAM, where
+  half of the time is spent waiting for the RAM:
+
+  | | Frame rate in races | Game speed |
+  |---|---|---|
+  | DSi | 9-14 fps | 73-98 % |
+  | DS | 6-10 fps | 53-85 % |
+
+  The start of a race, with all karts in view, is slower. The game catches up with up to 5 physics
+  updates per frame, so it runs in slow motion below 12 fps. Emulators that don't model the RAM show much
+  higher numbers.
+- Karts that are far away use the simple physics that the original only uses for karts out of view.
 - Only one player: 2-4 player modes can be selected, but only the first controller exists.
 - The big screen in Wario Stadium isn't drawn correctly, as it needs a copy of the framebuffer.
 - No Controller Pak, so ghosts can't be saved.
@@ -110,11 +121,16 @@ Known problems:
 | `src/nds/nds_renderer.c` | Runs F3DEX display lists on the DS 3D hardware, with a VRAM texture cache |
 | `src/nds/nds_audio.c` | Runs the sequence player, and plays its notes on hardware channels |
 | `src/nds/nds_decode.c` | MIO0 and TKMK00 decompression |
+| `src/nds/nds_samples.c` | Cache for sound samples, for when they don't fit in RAM |
+| `src/nds/nds_float.c` | Float routines in assembly |
+| `nds/itcm.txt` | Game functions that are placed in the fast ITCM (32 KB, nearly full) |
 | `src/nds/arm7/main.c` | ARM7 side: sound registers, input, SD card |
 | `tools/nds_audio.c` | Converts samples to IMA-ADPCM at build time |
 | `nds/` | Build rules, compiler flags and linker scripts |
 
 - The data that the N64 loads from the cartridge is linked to `nitro:/romdata.bin`, already in little
   endian where possible. The code is always in RAM.
+- With the 16 MB of a DSi, samples and kart textures are loaded at the start. With the 4 MB of a DS, they
+  are read from the card when they are needed.
 - The flags in `nds/flags.mk` aren't only for speed: some tables of the game are indexed past their end
   and rely on the order of variables, so `-fno-toplevel-reorder` and the others there are needed.

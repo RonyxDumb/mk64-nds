@@ -1,6 +1,6 @@
-# Mario Kart 64 for Nintendo DS(i)
+# Mario Kart 64 for Nintendo DS
 
-A native port of Mario Kart 64 to the Nintendo DSi (and 3DS in DSi mode), based on the
+A native port of Mario Kart 64 to the Nintendo DS (also DSi, and 3DS in DSi mode), based on the
 [mk64 decompilation](https://github.com/n64decomp/mk64) and inspired by
 [sm64-nds](https://github.com/Hydr8gon/sm64). The original game code is compiled for the ARM9 and runs
 its own main loop, with new graphics, audio and system code for the DS.

@@ -504,16 +504,17 @@ void func_80028864(Player* player, Camera* camera, s8 playerId, s8 screenId) {
     u16 isVisible;
 #ifdef TARGET_NDS
     static u8 sIsVisible[NUM_PLAYERS];
+
+    // Once per frame is enough. This is also needed before the start, as that can happen between two frames.
+    if (gIsFirstTick && gActiveScreenMode == SCREEN_MODE_1P) {
+        sIsVisible[playerId] = check_player_camera_collision(player, camera1, (f32) D_8016557C, 0.0f);
+    }
 #endif
 
     if (!(player->type & PLAYER_START_SEQUENCE)) {
         switch (gActiveScreenMode) {
             case SCREEN_MODE_1P:
 #ifdef TARGET_NDS
-                // Once per frame is enough
-                if (gIsFirstTick) {
-                    sIsVisible[playerId] = check_player_camera_collision(player, camera1, (f32) D_8016557C, 0.0f);
-                }
                 isVisible = sIsVisible[playerId];
                 break;
 #endif
