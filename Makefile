@@ -425,7 +425,8 @@ N64GRAPHICS           := $(TOOLS_DIR)/n64graphics
 endif
 ifeq ($(TARGET_NDS),1)
 DLPACKER              := $(TOOLS_DIR)/displaylist_packer_le
-SET_O32ABI            := @true
+# Move some functions to faster memory after compiling a file
+SET_O32ABI            = $(V)$(OBJCOPY) $(foreach f,$(NDS_ITCM_FUNCTIONS),--rename-section .text.$(f)=.itcm.$(f))
 else
 DLPACKER              := $(TOOLS_DIR)/displaylist_packer
 SET_O32ABI            := $(V)$(PYTHON) $(TOOLS_DIR)/set_o32abi_bit.py

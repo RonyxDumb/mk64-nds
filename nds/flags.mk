@@ -25,3 +25,7 @@ NDS_DATA_FLAGS := -fno-toplevel-reorder -fno-zero-initialized-in-bss -fno-sectio
 
 # Thumb is smaller but slower, so everything is built as ARM
 NDSTOOL := $(BLOCKSDS)/tools/ndstool/ndstool
+
+# The functions of the game that gain the most for their size from being in the instruction TCM.
+# It has 32 KB, where the most important parts of src/nds and the float routines are too.
+NDS_ITCM_FUNCTIONS := $(shell cat nds/itcm.txt)

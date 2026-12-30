@@ -183,6 +183,9 @@ u16 D_800DC514 = 0;
 u16 creditsRenderMode = 0; // Renders the whole track. Displays red if used in normal race mode.
 u16 gDemoMode = DEMO_MODE_INACTIVE;
 u16 gEnableDebugMode = ENABLE_DEBUG_MODE;
+#ifdef TARGET_NDS
+s32 gIsFirstTick = true; // of a frame
+#endif
 s32 gGamestateNext = 7; // = COURSE_DATA_MENU?;
 UNUSED s32 D_800DC528 = 1;
 s32 gActiveScreenMode = SCREEN_MODE_1P;
@@ -658,6 +661,9 @@ void race_logic_loop(void) {
             replays_loop();
             if (gIsGamePaused == 0) {
                 for (i = 0; i < gTickSpeed; i++) {
+#ifdef TARGET_NDS
+                    gIsFirstTick = i == 0;
+#endif
                     if (D_8015011E) {
                         gCourseTimer += COURSE_TIMER_ITER;
                     }

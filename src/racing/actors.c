@@ -2274,6 +2274,64 @@ void evaluate_collision_between_player_actor(Player* player, struct Actor* actor
     }
 }
 
+#ifdef TARGET_NDS
+/**
+ * Whether an actor is too far away for a player to reach it within a frame.
+ */
+static s32 is_actor_far_away(s32 x, s32 z, struct Actor* actor) {
+    s32 distance;
+
+    switch (actor->type) {
+        case ACTOR_YOSHI_EGG:
+            return false;
+        case ACTOR_ITEM_BOX:
+        case ACTOR_HOT_AIR_BALLOON_ITEM_BOX:
+            if (actor->state == 0) {
+                return false;
+            }
+            break;
+    }
+    distance = (s32) actor->pos[0] - x;
+    if (distance > 250 || distance < -250) {
+        return true;
+    }
+    distance = (s32) actor->pos[2] - z;
+    return distance > 250 || distance < -250;
+}
+
+void evaluate_collision_for_players_and_actors(void) {
+    // Permanent actors are only checked against players that are close to them at the start of a frame
+    static u8 sNearActors[NUM_PLAYERS][ACTOR_LIST_SIZE], sNumNear[NUM_PLAYERS];
+    s32 i, j;
+
+    for (i = 0; i < NUM_PLAYERS; i++) {
+        Player* player = &gPlayers[i];
+        s32 count = 0;
+
+        if (gIsFirstTick) {
+            s32 x = player->pos[0], z = player->pos[2];
+            for (j = 0; j < gNumPermanentActors; j++) {
+                if ((gActorList[j].flags & 0x8000) && !is_actor_far_away(x, z, &gActorList[j])) {
+                    sNearActors[i][count++] = j;
+                }
+            }
+            sNumNear[i] = count;
+        }
+        if (!(player->type & PLAYER_EXISTS) || (player->effects & SQUISH_EFFECT)) {
+            continue;
+        }
+        func_802977E4(player);
+        for (j = 0; j < sNumNear[i] + ACTOR_LIST_SIZE - gNumPermanentActors; j++) {
+            struct Actor* actor =
+                &gActorList[(j < sNumNear[i]) ? sNearActors[i][j] : j - sNumNear[i] + gNumPermanentActors];
+
+            if ((actor->flags & 0xC000) == 0xC000 && !(player->effects & SQUISH_EFFECT)) {
+                evaluate_collision_between_player_actor(player, actor);
+            }
+        }
+    }
+}
+#else
 void evaluate_collision_for_players_and_actors(void) {
     struct Actor* temp_a1;
     s32 i, j;
@@ -2297,6 +2355,7 @@ void evaluate_collision_for_players_and_actors(void) {
         }
     }
 }
+#endif
 
 // It's look like to check collision between item and other different item
 void evaluate_collision_for_destructible_actors(void) {

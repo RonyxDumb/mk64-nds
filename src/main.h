@@ -211,6 +211,9 @@ extern s32 gRaceState;
 extern u16 D_800DC514;
 extern u16 creditsRenderMode;
 extern u16 gDemoMode;
+#ifdef TARGET_NDS
+extern s32 gIsFirstTick;
+#endif
 extern u16 gEnableDebugMode;
 extern s32 gGamestateNext;
 extern s32 gActiveScreenMode;

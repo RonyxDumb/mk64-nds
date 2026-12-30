@@ -184,3 +184,35 @@ FUNC __fixsfsi
     .pool
     .text
 )");
+
+#define SQRTCNT (*(volatile unsigned short*) 0x040002B0)
+#define SQRT_RESULT (*(volatile unsigned*) 0x040002B4)
+#define SQRT_PARAM (*(volatile unsigned long long*) 0x040002B8)
+
+/**
+ * Use the hardware for square roots. Interrupts may need it too.
+ */
+__attribute__((section(".itcm"), target("arm"))) float sqrtf(float x) {
+    union {
+        float f;
+        unsigned i;
+    } u = { x };
+    unsigned exponent = u.i >> 23, mantissa = (u.i & 0x7FFFFF) | 0x800000, state, result;
+
+    if (exponent == 0 || exponent >= 0xFF) { // zero, negative or infinite
+        return (exponent == 0xFF) ? x : 0.0f;
+    }
+    if (!(exponent & 1)) {
+        mantissa <<= 1;
+    }
+    asm volatile("mrs %0, cpsr\n orr r12, %0, #0x80\n msr cpsr_c, r12" : "=r"(state) : : "r12", "memory");
+    SQRTCNT = 1;
+    SQRT_PARAM = (unsigned long long) mantissa << 25;
+    while (SQRTCNT & 0x8000) {}
+    result = SQRT_RESULT;
+    asm volatile("msr cpsr_c, %0" : : "r"(state) : "memory");
+
+    // The result has 25 bits, where the highest one adds to the exponent
+    u.i = ((result + 1) >> 1) + (((exponent + 1) / 2 + 62) << 23);
+    return u.f;
+}

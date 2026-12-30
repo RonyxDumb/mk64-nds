@@ -118,6 +118,7 @@ enum {
     DIRTY_ALL = 15,
 };
 static u32 sDirty;
+static u32 sLoadedMode; // what the hardware matrix is for, or 0 if it has to be loaded again
 static int sInTriangles;
 
 /*
@@ -133,6 +134,7 @@ static DTCM struct {
     s16 alpha0, alpha1;
     int hidden;
     int lastAlpha;
+    int needsId;
 } sMat;
 
 /*
@@ -147,6 +149,7 @@ static DTCM struct {
 struct Texture {
     const u8* addr;
     u32 key1, key2, key3; // format, size and palette layout
+    u32 serial;           // different each time the entry is used
     u32 sample;           // checksum of a few words, to notice changes
     u32 lastFrame, checkedFrame;
     u32 bytes;
@@ -156,6 +159,7 @@ struct Texture {
 };
 
 static struct Texture sTextures[MAX_TEXTURES];
+static u32 sTextureSerial;
 static struct Texture *sFreeTextures, *sRetiredTextures;
 static u32 sTextureBlocks[128]; // blocks of 4 KB in RAM that textures were loaded from
 static u32 sFailedSize; // textures from this size on didn't fit in the current frame
@@ -505,6 +509,17 @@ static u32 hash_words(const void* data, int words) {
     return hash;
 }
 
+static inline int equal_words(const void* a, const void* b, int words) {
+    const u32 *x = a, *y = b;
+
+    while (words-- > 0) {
+        if (*x++ != *y++) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static struct Palette* palette_at(u32 addr) {
     return (addr >= 0x1000) ? &sPalettes[LARGE_PALETTES + ((addr - 0x1000) >> 2)] : &sPalettes[addr >> 5];
 }
@@ -654,12 +669,34 @@ static int texture_axis(int cm, int mask, int lo, int hi, int* size) {
     return (cm & G_TX_MIRROR) ? 2 : 1;
 }
 
+static const struct Load* find_load(const struct Tile* tile) {
+    int i;
+
+    if (tile == &sImageTile) {
+        return &sImageLoad;
+    }
+    for (i = 0; i < 8; i++) {
+        const struct Load* load = &sLoads[(sNextLoad - 1 - i) & 7];
+        if (load->addr != NULL && load->tmem == tile->tmem) {
+            return load;
+        }
+    }
+    return NULL;
+}
+
+// What setup_texture() found, for the material cache
+static struct {
+    struct Texture* texture;
+    struct Palette* palette;
+    int failed;
+} sFound;
+
 /**
  * Find or convert the texture of a tile. The size that the texture gets from padding only matters
  * outside of the area that is drawn.
  */
 static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 texelSlope[3], int usesAlpha, int bake) {
-    const struct Load* load = NULL;
+    const struct Load* load = find_load(tile);
     const u8* addr;
     struct Texture* tex;
     int width, height, wrapS, wrapT, logW, logH, stride, bpp, i, x, y;
@@ -671,16 +708,6 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
     struct PaletteKey paletteKey;
     int cache = 0, paletteReady = 0;
 
-    for (i = 0; i < 8; i++) {
-        const struct Load* other = &sLoads[(sNextLoad - 1 - i) & 7];
-        if (other->addr != NULL && other->tmem == tile->tmem) {
-            load = other;
-            break;
-        }
-    }
-    if (tile == &sImageTile) {
-        load = &sImageLoad;
-    }
     if (load == NULL) {
         return 0;
     }
@@ -730,7 +757,7 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
         paletteKey.bake = bake;
         paletteKey.size = paletteSize;
         cache = hash_words(&paletteKey, sizeof(paletteKey) / 4) % 128;
-        if (memcmp(&sPaletteCache[cache].key, &paletteKey, sizeof(paletteKey)) == 0) {
+        if (equal_words(&sPaletteCache[cache].key, &paletteKey, sizeof(paletteKey) / 4)) {
             struct Palette* pal = palette_at(sPaletteCache[cache].addr);
             if (pal->hash1 == sPaletteCache[cache].hash1 && pal->hash2 == sPaletteCache[cache].hash2) {
                 pal->lastFrame = sFrame;
@@ -839,6 +866,7 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
             *link = tex->next;
         }
         tex->used = 1;
+        tex->serial = ++sTextureSerial;
         tex->addr = addr;
         for (i = ((u32) addr & 0xFFFFFF) >> 12; i <= (((u32) addr + srcSize - 1) & 0xFFFFFF) >> 12; i++) {
             sTextureBlocks[i >> 5] |= 1u << (i & 31);
@@ -944,7 +972,9 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
             sPaletteCache[cache].swapIndex = swapIndex;
         }
         sMat.palette = sPaletteCache[cache].addr;
+        sFound.palette = palette_at(sMat.palette);
     }
+    sFound.texture = tex;
     sMat.teximage = tex->vram | ((logW - 3) << 20) | ((logH - 3) << 23) | (format << 26);
     if (isTransparent) {
         sMat.teximage |= 1 << 29;
@@ -987,7 +1017,7 @@ static ITCM const struct CombinerResult* eval_combiner(void) {
     struct CombinerResult* result = &sCombinerCache[hash_words(key, 5) % 64];
     int i;
 
-    if (memcmp(result->key, key, sizeof(key)) == 0) {
+    if (equal_words(result->key, key, 5)) {
         return result;
     }
     memcpy(result->key, key, sizeof(key));
@@ -1013,7 +1043,7 @@ static ITCM const struct CombinerResult* eval_combiner(void) {
 /**
  * Translate the combiner, texture and render mode.
  */
-static ITCM void update_material(int isRect, const struct Tile* t) {
+static void translate_material(int isRect, const struct Tile* t) {
     s16 base[3], texel[3], shade[3], both[3];
     int cycle = (sOtherModeH >> 20) & 3;
     int hasTexture = (sTextureOn || isRect == 2) && isRect != 1;
@@ -1071,6 +1101,7 @@ static ITCM void update_material(int isRect, const struct Tile* t) {
         } else {
             sMat.textured = setup_texture(t, base, texel, usesAlpha, bake);
         }
+        sFound.failed = !sMat.textured;
         set_axis_scale(t->shiftS, (isRect == 2) ? 0x10000 : sTextureScaleS, t->uls, &sMat.scaleS, &sMat.offsetS);
         set_axis_scale(t->shiftT, (isRect == 2) ? 0x10000 : sTextureScaleT, t->ult, &sMat.scaleT, &sMat.offsetT);
         if (((sOtherModeH >> 12) & 3) != 0 && isRect != 2) {
@@ -1118,14 +1149,153 @@ static ITCM void update_material(int isRect, const struct Tile* t) {
     if (!isRect && (sGeometryMode & G_FOG)) {
         attr |= 1 << 15;
     }
-    if (translucent || usesAlpha) {
-        // Polygons with the same ID don't blend with each other
-        sPolyId = (sPolyId % 62) + 1;
-        attr |= sPolyId << 24;
-    }
+    sMat.needsId = translucent || usesAlpha;
     attr |= 1 << 12; // draw dots that are smaller than a pixel
     sMat.polyAttr = attr;
     sMat.lastAlpha = -1;
+}
+
+/*
+ * Most materials are the same in each frame, so remember the result of all of the above
+ */
+struct MaterialKey {
+    u32 combine0, combine1, primColor, envColor, otherModeH, otherModeL;
+    u32 geometry;
+    u32 scaleS, scaleT;
+    u32 tile[4], tileSize[2];
+    const u8* addr;
+    const u16* colors;
+    u32 stride;
+};
+
+#define MATERIAL_WORDS (sizeof(struct MaterialKey) / 4)
+#define MAX_MATERIALS 256
+
+static struct Material {
+    struct MaterialKey key;
+    __typeof__(sMat) result;
+    struct Texture* texture;
+    struct Palette* palette;
+    u32 serial, hash1, hash2;
+    u32 colorSum, colorFrame;
+} sMaterials[MAX_MATERIALS];
+
+static inline int palette_words(const struct Tile* t) {
+    return (t->siz == G_IM_SIZ_4b) ? 8 : 128;
+}
+
+static ITCM int is_material_valid(struct Material* m, const struct Tile* t) {
+    struct Texture* tex = m->texture;
+
+    if (tex != NULL) {
+        if (tex->serial != m->serial || tex->used != 1) {
+            return 0;
+        }
+        if (tex->checkedFrame != sFrame) {
+            if (sample_texture(tex->addr, tex->bytes) != tex->sample) {
+                return 0;
+            }
+            tex->checkedFrame = sFrame;
+        }
+        if (m->palette != NULL) {
+            if (m->palette->hash1 != m->hash1 || m->palette->hash2 != m->hash2) {
+                return 0;
+            }
+            if (m->key.colors != NULL && m->colorFrame != sFrame) {
+                if (hash_words(m->key.colors, palette_words(t)) != m->colorSum) {
+                    return 0;
+                }
+                m->colorFrame = sFrame;
+            }
+            m->palette->lastFrame = sFrame;
+        }
+        if (tex->lastFrame != sFrame) {
+            touch_texture(tex);
+        }
+    }
+    return 1;
+}
+
+static ITCM void update_material(int isRect, const struct Tile* t) {
+    struct MaterialKey key;
+    struct Material* m;
+    const struct Load* load = NULL;
+    int hasTexture = (sTextureOn || isRect == 2) && isRect != 1;
+    int canCache = 1;
+
+    key.combine0 = sCombine0;
+    key.combine1 = sCombine1;
+    key.primColor = sPrimColor;
+    key.envColor = sEnvColor;
+    key.otherModeH = sOtherModeH;
+    key.otherModeL = sOtherModeL;
+    key.geometry = (sGeometryMode & (G_CULL_BOTH | G_FOG)) | (isRect << 1) | hasTexture;
+    key.scaleS = sTextureScaleS;
+    key.scaleT = sTextureScaleT;
+    key.tile[0] = t->fmt | (t->siz << 8) | (t->palette << 16) | (t->shiftS << 24);
+    key.tile[1] = t->shiftT | (t->maskS << 8) | (t->maskT << 16) | (t->cms << 24);
+    key.tile[2] = t->cmt | (t->line << 16);
+    key.tile[3] = 0;
+    key.tileSize[0] = t->uls | (t->ult << 16);
+    key.tileSize[1] = t->lrs | (t->lrt << 16);
+    key.addr = NULL;
+    key.colors = NULL;
+    key.stride = 0;
+    if (hasTexture && (load = find_load(t)) != NULL) {
+        key.addr = load->addr;
+        key.stride = load->stride;
+        if (t->fmt == G_IM_FMT_CI) {
+            int i, count = palette_words(t) / 8;
+            key.colors = sTlut[(count == 1) ? t->palette & 15 : 0];
+            canCache = key.colors != NULL && ((u32) key.colors & 3) == 0;
+            // The colors have to be in one piece
+            for (i = 1; i < count && canCache; i++) {
+                canCache = sTlut[i] == key.colors + i * 16;
+            }
+        }
+    } else {
+        canCache = !hasTexture;
+    }
+
+    if (canCache) {
+        m = &sMaterials[(hash_words(&key, MATERIAL_WORDS) >> 4) % MAX_MATERIALS];
+        if (equal_words(&m->key, &key, MATERIAL_WORDS) && is_material_valid(m, t)) {
+            sMat = m->result;
+        } else {
+            sFound.texture = NULL;
+            sFound.palette = NULL;
+            sFound.failed = 0;
+            translate_material(isRect, t);
+            m->key = key;
+            m->result = sMat;
+            m->texture = sFound.texture;
+            m->palette = sFound.palette;
+            if (sFound.texture != NULL) {
+                m->serial = sFound.texture->serial;
+            }
+            if (sFound.palette != NULL) {
+                m->hash1 = sFound.palette->hash1;
+                m->hash2 = sFound.palette->hash2;
+            }
+            if (key.colors != NULL) {
+                m->colorSum = hash_words(key.colors, palette_words(t));
+                m->colorFrame = sFrame;
+            }
+            // Try again if there was no space for the texture
+            if (sFound.failed) {
+                m->key.combine0 = 0xFFFFFFFF;
+                m->key.combine1 = 0xFFFFFFFF;
+            }
+        }
+    } else {
+        translate_material(isRect, t);
+    }
+
+    if (sMat.needsId) {
+        // Polygons with the same ID don't blend with each other
+        sPolyId = (sPolyId % 62) + 1;
+        sMat.polyAttr |= sPolyId << 24;
+    }
 }
 
 /*
@@ -1179,6 +1349,7 @@ static ITCM void load_matrix(const s32 vp[4]) {
 
     if (x1 <= x0 || y1 <= y0) {
         sMat.hidden = 1;
+        sLoadedMode = 0;
         x0 = y0 = 0;
         x1 = 256;
         y1 = 192;
@@ -1231,7 +1402,17 @@ static ITCM void update_transform(void) {
     s32 vp[4] = { sViewport.x0, sViewport.y0, sViewport.x1, sViewport.y1 };
     int usesDepth = (sGeometryMode & G_ZBUFFER) && (sOtherModeL & Z_CMP);
     s64 factor = SCENE_SCALE;
+    u32 mode = 0;
     int i, j;
+
+    // The matrix only depends on the material by its use of depth
+    if (usesDepth && sProjection[2][3] != 0) {
+        mode = ((sOtherModeL & ZMODE_DEC) == ZMODE_DEC) ? 2 : 1;
+        if (mode == sLoadedMode && !(sDirty & (DIRTY_MATRIX | DIRTY_TRANSFORM))) {
+            return;
+        }
+    }
+    sLoadedMode = mode;
 
     update_mvp();
     if (usesDepth) {
@@ -1468,6 +1649,7 @@ static ITCM void draw_rect(int x0, int y0, int x1, int y1, int s0, int t0, int s
     s32 layer = next_layer();
     int alpha = poly_alpha(255);
 
+    sLoadedMode = 0;
     memset(sHwMatrix, 0, sizeof(sHwMatrix));
     sHwMatrix[0][0] = (s64) layer * 32 / 5;
     sHwMatrix[1][1] = -((s64) layer * 128 / 15);

@@ -32,7 +32,11 @@ typedef volatile s32 vs32;
 typedef volatile s64 vs64;
 
 typedef float f32;
+#ifdef TARGET_NDS
+typedef float f64; // there's no FPU, and doubles take several times as long
+#else
 typedef double f64;
+#endif
 
 #ifdef TARGET_N64
 typedef u32 size_t;

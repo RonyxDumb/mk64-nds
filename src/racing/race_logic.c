@@ -1141,6 +1141,16 @@ void func_802903D8(Player* playerOne, Player* playerTwo) {
     f32 sp20 = gFloatArray802B8790[playerTwo->characterId];
 
     sp60[0] = playerOne->pos[0] - playerTwo->pos[0];
+#ifdef TARGET_NDS
+    // Most players are too far away already
+    if (sp60[0] > sp70 || sp60[0] < -sp70) {
+        return;
+    }
+    sp60[2] = playerOne->pos[2] - playerTwo->pos[2];
+    if (sp60[2] > sp70 || sp60[2] < -sp70) {
+        return;
+    }
+#endif
     sp60[1] = (playerOne->pos[1] - playerOne->boundingBoxSize) - (playerTwo->pos[1] - playerTwo->boundingBoxSize);
     sp60[2] = playerOne->pos[2] - playerTwo->pos[2];
 
