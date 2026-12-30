@@ -40,6 +40,8 @@ void nds_dma_copy(const void *src, void *dest, size_t size);
 void nds_start_audio(void *mixer);
 void nds_audio_ready(void);
 void *nds_alloc(size_t size);
+void *nds_alloc_largest(size_t *size, size_t reserve);
+int nds_is_dsi(void);
 
 // Called by interrupts
 void nds_vblank_game(void);
@@ -55,5 +57,6 @@ void nds_texture_changed(const void *addr, size_t size);
 
 // nds_audio.c
 void nds_audio_init(void);
+void *nds_scratch(size_t size); // only usable until the next frame is drawn
 
 #endif // NDS_PLATFORM_H

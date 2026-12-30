@@ -84,7 +84,11 @@ UNUSED Player* gPlayerThreeCopy = &gPlayers[2];
 UNUSED Player* gPlayerFourCopy = &gPlayers[3];
 
 UNUSED s32 D_800FD850[3];
+#ifdef TARGET_NDS
+struct GfxPool gGfxPools[1]; // display lists are drawn before the next frame starts
+#else
 struct GfxPool gGfxPools[2];
+#endif
 struct GfxPool* gGfxPool;
 
 UNUSED s32 gfxPool_padding; // is this necessary?
@@ -140,13 +144,19 @@ UNUSED u32 D_801502B8;
 UNUSED u32 D_801502BC;
 Mat4 D_801502C0;
 
+#ifndef TARGET_NDS
 s32 padding[2048];
+#endif
 
 u16 D_80152300[4];
 u16 D_80152308;
 
 UNUSED OSThread paddingThread;
 OSThread gIdleThread;
+#ifdef TARGET_NDS // no threads
+#undef STACKSIZE
+#define STACKSIZE 16
+#endif
 ALIGNED8 u8 gIdleThreadStack[STACKSIZE]; // Based on sm64 and padding between bss symbols.
 OSThread gVideoThread;
 ALIGNED8 u8 gVideoThreadStack[STACKSIZE];
@@ -159,7 +169,9 @@ ALIGNED8 u8 gAudioThreadStack[STACKSIZE];
 UNUSED OSThread D_8015CD30;
 UNUSED ALIGNED8 u8 D_8015CD30_Stack[STACKSIZE / 2];
 
+#ifndef TARGET_NDS
 ALIGNED8 u8 gGfxSPTaskYieldBuffer[4352];
+#endif
 ALIGNED8 u32 gGfxSPTaskStack[256];
 OSMesg gPIMesgBuf[32];
 OSMesgQueue gPIMesgQueue;
@@ -460,7 +472,11 @@ void rendering_init(void) {
 }
 
 void config_gfx_pool(void) {
+    #ifdef TARGET_NDS
+    gGfxPool = &gGfxPools[0];
+#else
     gGfxPool = &gGfxPools[gGlobalTimer & 1];
+#endif
     set_segment_base_addr(1, gGfxPool);
     gDisplayListHead = gGfxPool->gfxPool;
     gGfxSPTask = &gGfxPool->spTask;

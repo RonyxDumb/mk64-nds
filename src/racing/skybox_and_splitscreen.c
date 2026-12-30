@@ -1440,6 +1440,7 @@ void func_802A74BC(void) {
 }
 
 void copy_framebuffer(s32 arg0, s32 arg1, s32 width, s32 height, u16* source, u16* target) {
+#ifndef TARGET_NDS // there is no framebuffer in RAM
     s32 var_v1;
     s32 var_a1;
     s32 targetIndex;
@@ -1452,6 +1453,7 @@ void copy_framebuffer(s32 arg0, s32 arg1, s32 width, s32 height, u16* source, u1
             target[targetIndex] = source[sourceIndex];
         }
     }
+#endif
 }
 
 void func_802A7728(void) {

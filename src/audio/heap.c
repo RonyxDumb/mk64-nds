@@ -41,7 +41,9 @@ volatile u8 gAudioResetStatus;
 u8 gAudioResetPresetIdToLoad;
 s32 gAudioResetFadeOutFramesLeft;
 
+#ifndef TARGET_NDS
 u8 gAudioUnusedBuffer[0x1000];
+#endif
 
 struct Note* gNotes;
 
@@ -656,13 +658,19 @@ void audio_reset_session(void) {
     init_note_free_list();
     gNoteSubsEu =
         soundAlloc(&gNotesAndBuffersPool, gAudioBufferParameters.updatesPerFrame * gMaxSimultaneousNotes * 0x10);
+#ifndef TARGET_NDS
     for (var_s5 = 0; var_s5 != 2; var_s5++) {
         gAudioCmdBuffers[var_s5] = soundAlloc(&gNotesAndBuffersPool, gMaxAudioCmds * sizeof(u64));
     }
+#endif
     for (var_s5 = 0; var_s5 < 4; var_s5++) {
         gSynthesisReverbs[var_s5].useReverb = 0;
     }
+    #ifdef TARGET_NDS
+    gNumSynthesisReverbs = 0;
+#else
     gNumSynthesisReverbs = temp_s6->numReverbs;
+#endif
     for (var_s5 = 0; var_s5 < gNumSynthesisReverbs; var_s5++) {
         reverb = &gSynthesisReverbs[var_s5];
         reverbSettings = &temp_s6->reverbSettings[var_s5];
@@ -694,7 +702,9 @@ void audio_reset_session(void) {
             }
         }
     }
+#ifndef TARGET_NDS // samples are played from RAM
     func_800BB030(gMaxSimultaneousNotes);
+#endif
     osWritebackDCacheAll();
 }
 

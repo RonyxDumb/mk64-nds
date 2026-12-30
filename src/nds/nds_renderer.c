@@ -181,11 +181,12 @@ struct Palette {
 static struct Palette sPalettes[LARGE_PALETTES + SMALL_PALETTES];
 
 // Data that is copied to VRAM during the next VBlank
-#define STAGING_SIZE 0x60000
+#define STAGING_SIZE_DS 0x14000
+#define STAGING_SIZE_DSI 0x60000
 #define MAX_UPLOADS 512
 
 static u8* sStaging;
-static u32 sStagingUsed;
+static u32 sStagingUsed, sStagingSize;
 static struct {
     u32 src, dest, size;
 } sUploads[MAX_UPLOADS];
@@ -219,7 +220,7 @@ static void* queue_upload(u32 dest, u32 size) {
     void* data;
 
     size = (size + 31) & ~31;
-    if (sStagingUsed + size > STAGING_SIZE || sNumUploads == MAX_UPLOADS) {
+    if (sStagingUsed + size > sStagingSize || sNumUploads == MAX_UPLOADS) {
         flush_uploads();
     }
     data = sStaging + sStagingUsed;
@@ -1989,7 +1990,8 @@ static void update_fog(void) {
 void nds_renderer_init(void) {
     int i;
 
-    sStaging = nds_alloc(STAGING_SIZE);
+    sStagingSize = nds_is_dsi() ? STAGING_SIZE_DSI : STAGING_SIZE_DS;
+    sStaging = nds_alloc(sStagingSize);
     sSegments[2] = 0x02000000;
     for (i = 0; i < MAX_TEXTURES; i++) {
         sTextures[i].next = sFreeTextures;
@@ -1999,6 +2001,10 @@ void nds_renderer_init(void) {
     GX_CLEAR_DEPTH = 0x7FFF;
     // Textures, alpha blending and fog that starts at a depth of 0 with the largest steps
     GX_CONTROL = (1 << 0) | (1 << 3) | (1 << 7);
+}
+
+void* nds_scratch(size_t size) {
+    return (size <= sStagingSize) ? sStaging : NULL;
 }
 
 void nds_renderer_draw(const void* displayList) {

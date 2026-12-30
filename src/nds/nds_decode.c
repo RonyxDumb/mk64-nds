@@ -64,9 +64,10 @@ s32 func_80040174(void* input, s32 size, s32 output) {
 s32 mio0encode(s32 input, s32 size, s32 output) {
     const u8* in = (const u8*) input;
     u8* out = (u8*) output;
-    static u8 pairs[0x8000], raw[0x8000];
-    static s16 head[0x1000];
-    static s16 prev[0x8000];
+    // Both share a buffer, and grow from opposite ends
+    u8 *pairs = nds_scratch(0x8000 + 0x1000 * 4), *raw = pairs + 0x8000;
+    s16* head = (s16*) raw;
+    s16* prev = head + 0x1000; // for the last 0x1000 positions, which is how far copies can go back
     s32 pos = 0, flag = 0, numPairs = 0, numRaw = 0, i, offset;
 
     if (size > 0x7FFF) {
@@ -93,7 +94,7 @@ s32 mio0encode(s32 input, s32 size, s32 output) {
                 best = length;
                 bestFrom = candidate;
             }
-            candidate = prev[candidate];
+            candidate = prev[candidate & 0xFFF];
         }
         if (best >= 3) {
             offset = pos - bestFrom - 1;
@@ -102,14 +103,14 @@ s32 mio0encode(s32 input, s32 size, s32 output) {
             step = best;
         } else {
             out[16 + flag / 8] |= 0x80 >> (flag % 8);
-            raw[numRaw++] = in[pos];
+            raw[-++numRaw] = in[pos];
             step = 1;
         }
         flag++;
         while (step-- > 0) {
             if (pos + 2 < size) {
                 s32 key = (in[pos] ^ (in[pos + 1] << 4) ^ (in[pos + 2] << 7)) & 0xFFF;
-                prev[pos] = head[key];
+                prev[pos & 0xFFF] = head[key];
                 head[key] = pos;
             }
             pos++;
@@ -122,7 +123,9 @@ s32 mio0encode(s32 input, s32 size, s32 output) {
     write_u32_be(out + 8, offset);
     write_u32_be(out + 12, offset + numPairs);
     memcpy(out + offset, pairs, numPairs);
-    memcpy(out + offset + numPairs, raw, numRaw);
+    for (i = 0; i < numRaw; i++) {
+        out[offset + numPairs + i] = raw[-1 - i];
+    }
     return offset + numPairs + numRaw;
 }
 

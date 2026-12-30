@@ -46,7 +46,7 @@ extern u8 _startupLogoSegmentRomEnd[];
 
 // Code segments are always resident. Only the memory pool is kept, and course data is
 // allocated from its end instead of the start of the racing or ending segments.
-#define MEMORY_POOL_SIZE 0x200000
+#define MEMORY_POOL_SIZE 0xE8000 // the menus need the most
 extern u8 sMemoryPool[MEMORY_POOL_SIZE];
 
 #undef SEG_START

@@ -14,6 +14,11 @@ ALIGNED8 struct_D_802F1F80 gPlayerPalettesList[2][4][8];
 ALIGNED8 u16 gPlayerPalettesList[2][4][0x100 * 8];
 #endif
 
+#ifdef TARGET_NDS
+// Only the addresses of these are used, to tell them apart
+ALIGNED8 u16 gZBuffer[8];
+ALIGNED8 u16 gFramebuffers[3][8];
+#else
 ALIGNED8 u16 gZBuffer[SCREEN_WIDTH * SCREEN_HEIGHT];
 
 #ifdef AVOID_UB
@@ -22,4 +27,5 @@ ALIGNED8 u16 gFramebuffers[3][SCREEN_WIDTH * SCREEN_HEIGHT];
 u16 gFramebuffer0[SCREEN_WIDTH * SCREEN_HEIGHT];
 u16 gFramebuffer1[SCREEN_WIDTH * SCREEN_HEIGHT];
 u16 gFramebuffer2[SCREEN_WIDTH * SCREEN_HEIGHT];
+#endif
 #endif

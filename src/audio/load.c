@@ -4,6 +4,7 @@
 #include "audio/load.h"
 #ifdef TARGET_NDS
 #include "nds/nds_main.h"
+#include "nds/nds_samples.h"
 #endif
 #include "audio/data.h"
 #include "audio/heap.h"
@@ -317,6 +318,13 @@ s32 func_800BB304(struct AudioBankSample* sample) {
         return -1;
     }
 
+#ifdef TARGET_NDS
+    // No copy is needed if all samples are in RAM
+    if ((uintptr_t) sample->sampleAddr < 0x01000000) {
+        nds_request_sample((uintptr_t) sample->sampleAddr, sample->sampleSize);
+    }
+    return 0;
+#endif
     if (sample->loaded == 1) {
         // temp_a1 = sound->sampleAddr // unk10;
         mem = soundAlloc(&gNotesAndBuffersPool, sample->sampleSize);
@@ -389,6 +397,12 @@ void patch_sound(struct AudioBankSound* sound, u8* memBase, u8* offsetBase) {
             sample->loop = (struct AdpcmLoop*) PATCH(sample->loop, memBase);
             sample->book = (struct AdpcmBook*) PATCH(sample->book, memBase);
             sample->loaded = 1;
+#ifdef TARGET_NDS
+            // Bank 0 has the sound effects, which are too many to load all at once
+            if ((uintptr_t) sample->sampleAddr < 0x01000000 && memBase != (u8*) (gCtlEntries[0].instruments - 1)) {
+                nds_request_sample((uintptr_t) sample->sampleAddr, sample->sampleSize);
+            }
+#endif
         } else if (sample->loaded == 0x80) {
             PATCH(sample->sampleAddr, offsetBase);
             mem = soundAlloc(&gNotesAndBuffersPool, sample->sampleSize);
@@ -882,8 +896,10 @@ void audio_init(void) {
     gAlTbl = soundAlloc(&gAudioInitPool, size);
     audio_dma_copy_immediate(data, gAlTbl, size);
 #ifdef TARGET_NDS
-    // Samples are always in RAM, as the sound hardware reads them from there
-    data = nds_rom_to_ram(data);
+    // Use the samples in place if all of them are in RAM. If not, see src/nds/nds_samples.c
+    if (nds_rom_to_ram(data) != NULL) {
+        data = nds_rom_to_ram(data);
+    }
 #endif
     func_800BB43C(gAlTbl, data);
 

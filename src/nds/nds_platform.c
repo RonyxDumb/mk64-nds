@@ -52,10 +52,9 @@ static void init_video(void) {
 
 static void nds_platform_init(void) {
     defaultExceptionHandler();
-    if (!isDSiMode()) {
-        fail("This game needs a Nintendo DSi or\n 3DS, running in DSi mode.");
+    if (isDSiMode()) {
+        setCpuClock(true);
     }
-    setCpuClock(true);
 
     fatInitDefault(); // for saves. This may fail, as emulators can run without an SD card
     if (!nitroFSInit(NULL)) {
@@ -92,6 +91,28 @@ void *nds_alloc(size_t size) {
         fail("Out of memory.");
     }
     return data;
+}
+
+/**
+ * Allocate as much as possible, but leave some for others.
+ */
+void *nds_alloc_largest(size_t *size, size_t reserve) {
+    void *data = NULL, *other = nds_alloc(reserve);
+    while (data == NULL && *size > 0x1000) {
+        data = memalign(32, *size);
+        if (data == NULL) {
+            *size -= 0x1000;
+        }
+    }
+    free(other);
+    if (data == NULL) {
+        fail("Out of memory.");
+    }
+    return data;
+}
+
+int nds_is_dsi(void) {
+    return isDSiMode();
 }
 
 void nds_rom_read(uint32_t offset, void *dest, size_t size) {

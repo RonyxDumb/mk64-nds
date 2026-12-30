@@ -90,7 +90,11 @@ extern struct_D_802F1F80 gPlayerPalettesList[2][4][8];
 #else
 extern u16 gPlayerPalettesList[][4][0x100 * 8];
 #endif
+#ifdef TARGET_NDS
+extern u16 gZBuffer[8];
+#else
 extern u16 gZBuffer[SCREEN_WIDTH * SCREEN_HEIGHT];
+#endif
 
 // NOTE: This UB fix from sm64 implemented in mk64,
 // in-case it has the same issue.
@@ -100,7 +104,11 @@ extern u16 gZBuffer[SCREEN_WIDTH * SCREEN_HEIGHT];
 // -g codegen implies that they are separate variables. This is impossible to
 // reconcile without undefined behavior. Avoid that when possible.
 #ifdef AVOID_UB
+#ifdef TARGET_NDS
+extern u16 gFramebuffers[3][8];
+#else
 extern u16 gFramebuffers[3][SCREEN_WIDTH * SCREEN_HEIGHT];
+#endif
 #define gFramebuffer0 gFramebuffers[0]
 #define gFramebuffer1 gFramebuffers[1]
 #define gFramebuffer2 gFramebuffers[2]

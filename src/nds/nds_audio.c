@@ -16,6 +16,7 @@
 
 #include "nds_channels.h"
 #include "nds_platform.h"
+#include "nds_samples.h"
 
 #define NUM_CHANNELS 16
 #define MAX_NOTES 64
@@ -39,6 +40,7 @@ static s8 sNoteChannel[MAX_NOTES]; // channel + 1
 static s8 sChannelNote[NUM_CHANNELS]; // note + 1
 static u32 sChannelLevel[NUM_CHANNELS];
 static u32 sUpdate;
+static u8 sWaiting[MAX_NOTES]; // for the sample to be loaded
 
 static void release_channel(int note) {
     if (sNoteChannel[note] != 0) {
@@ -78,7 +80,7 @@ static void update_note(int index) {
     struct AudioBankSample* sample = NULL;
     struct NdsChannel* channel;
     int isLoop = 1, start = 0, i;
-    u32 left, right, level, rate, volume, divider, pan;
+    u32 source = 0, left, right, level, rate, volume, divider, pan;
 
     if (!sub->enabled) {
         release_channel(index);
@@ -89,6 +91,7 @@ static void update_note(int index) {
         state->samplePosInt = 0;
         state->samplePosFrac = 0;
         start = 1;
+        sWaiting[index] = 0;
     }
 
     // Q1.15, relative to the output rate
@@ -99,6 +102,17 @@ static void update_note(int index) {
 
         sample = sub->sound.audioBankSound->sample;
         isLoop = sample->loop->count != 0;
+        source = (u32) sample->sampleAddr;
+        if (source < 0x01000000) {
+            source = (u32) nds_find_sample(source, sample->sampleSize);
+            if (source == 0) {
+                sWaiting[index] |= start;
+                release_channel(index);
+                return;
+            }
+            start |= sWaiting[index];
+            sWaiting[index] = 0;
+        }
         if (!isLoop) {
             // Notes end with their sample
             position = state->samplePosFrac + (rate * 2) * (OUTPUT_RATE / AUDIO_UPDATE_RATE);
@@ -132,7 +146,7 @@ static void update_note(int index) {
             channel->loopStart = 0;
             channel->length = WAVE_LENGTH / 2;
         } else {
-            channel->source = (u32) sample->sampleAddr;
+            channel->source = source;
             // ADPCM data has 8 samples in a word and starts with a header
             channel->loopStart = isLoop ? sample->loop->start / 8 + 1 : 0;
             channel->length = isLoop ? (sample->loop->end - sample->loop->start) / 8 : sample->loop->end / 8 + 1;
@@ -216,6 +230,7 @@ void nds_audio_update(void) {
     if (++sUpdate >= gAudioBufferParameters.updatesPerFrame) {
         sUpdate = 0;
     }
+    nds_samples_tick();
     if (running) {
         process_sequences(0);
         for (i = 0; i < gMaxSimultaneousNotes && i < MAX_NOTES; i++) {
