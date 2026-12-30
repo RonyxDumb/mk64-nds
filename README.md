@@ -1,3 +1,26 @@
+# Mario Kart 64 for Nintendo DS(i)
+
+A native port of Mario Kart 64 to the Nintendo DSi (and 3DS in DSi mode), based on the
+[mk64 decompilation](https://github.com/n64decomp/mk64) and inspired by
+[sm64-nds](https://github.com/Hydr8gon/sm64). The original game code is compiled for the ARM9 and runs
+its own main loop, with new graphics, audio and system code for the DS.
+
+**Playable in an emulator; not tested on real hardware yet.** No assets are included, so you need your
+own ROM of the US version (`baserom.us.z64`).
+
+```
+make -C tools -j
+make assets -j
+make TARGET_NDS=1 -j
+```
+
+The result is `build/us_nds/mk64.us.nds`. See the **[build guide](docs/nds.md)** for the toolchain,
+controls, saves and known problems.
+
+The rest of this file is about the decompilation, which still builds the N64 version.
+
+---
+
 # Mario Kart 64   
 This decompilation of Mario Kart 64 pursues historical and educational elements within the game found via taking it apart and putting it back together. Inspiration to do so not only emanates from the game's hardware and technology but also its immensely positive effects on the cultures and families of nearly every nationality.
 

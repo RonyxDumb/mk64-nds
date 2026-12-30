@@ -57,6 +57,7 @@ static void nds_platform_init(void) {
     }
     setCpuClock(true);
 
+    fatInitDefault(); // for saves. This may fail, as emulators can run without an SD card
     if (!nitroFSInit(NULL)) {
         fail("The files in the ROM can't be\n read. Is it started with the\n right loader?");
     }
@@ -65,7 +66,6 @@ static void nds_platform_init(void) {
         fail("romdata.bin is missing.");
     }
 
-    // nitroFSInit() also sets up the SD card, unless the emulator has none
     if (access("sd:/", F_OK) == 0) {
         strcpy(sSaveFile, "sd:");
     } else if (access("fat:/", F_OK) == 0) {

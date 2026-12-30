@@ -73,6 +73,7 @@ expected/*
 /textures/**/*.png
 /textures/**/*.bin
 /assets/**/.export
+/assets/.endian
 /assets/**/*.bin
 /assets/**/*.png
 /assets/**/*.mio0

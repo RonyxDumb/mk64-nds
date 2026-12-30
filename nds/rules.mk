@@ -42,6 +42,8 @@ $(BUILD_DIR)/data/%.o: data/%.s $(MIO0_FILES) $(RAW_TEXTURE_FILES)
 	$(call print,Assembling:,$<,$@)
 	$(V)sed 's/#.*//' $< | $(AS) $(ASFLAGS) -o $@ -
 
+$(BUILD_DIR)/data/course_player_selection.o: $(COURSE_PREVIEW_PNG:%.png=%.mio0)
+
 # Samples are converted to the ADPCM format of the DS sound hardware
 NDS_AUDIO_BINS := $(BUILD_DIR)/data/sound_data/audiobanks.bin $(BUILD_DIR)/data/sound_data/audiotables.bin
 $(NDS_AUDIO_BINS) &: $(BIN_DIR)/audiobanks.us.bin $(BIN_DIR)/audiotables.bin $(TOOLS_DIR)/nds_audio

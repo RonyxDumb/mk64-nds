@@ -824,6 +824,22 @@ $(BUILD_DIR)/$(TARGET).objdump: $(ELF)
 	$(V)$(OBJDUMP) -D $< > $@
 
 
+#==============================================================================#
+# Textures converted inside the assets directory are shared by the N64 and DS  #
+# builds, but differ in endianness. Convert them again when switching target.  #
+#==============================================================================#
+
+ifeq ($(filter clean distclean print-%,$(MAKECMDGOALS)),)
+ASSET_ENDIAN_FILE := $(ASSET_DIR)/.endian
+ASSET_ENDIAN := $(if $(filter 1,$(TARGET_NDS)),little,big)
+ifneq ($(shell cat $(ASSET_ENDIAN_FILE) 2>/dev/null),$(ASSET_ENDIAN))
+  $(shell echo $(ASSET_ENDIAN) > $(ASSET_ENDIAN_FILE))
+endif
+ASSET_PNG := $(basename $(shell find $(ASSET_DIR) -name '*.png'))
+ASSET_CONVERTED := $(wildcard $(ASSET_PNG:%=%.bin) $(ASSET_PNG:%=%.inc.c))
+$(ASSET_CONVERTED): $(ASSET_ENDIAN_FILE)
+endif
+
 ifeq ($(TARGET_NDS),1)
 include nds/rules.mk
 endif
