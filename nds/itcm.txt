@@ -17,7 +17,6 @@ note_vibrato_update
 calculate_track_position_factor
 set_current_path
 upload_palette
-nds_find_sample
 func_8028F474
 move_s32_towards
 cpuGetTiming
@@ -32,7 +31,6 @@ func_80028E70
 sequence_channel_process_sound
 update_note
 render_item_boxes
-nds_audio_update
 cpu_track_position_factor
 sequence_player_process_sound
 note_set_vel_pan_reverb
@@ -47,7 +45,6 @@ update_race_position_data
 sequence_channel_process_script
 load_tlut
 func_802909F0
-osRecvMesg
 func_8002AAC0
 func_8002FCA8
 check_collision_zx
