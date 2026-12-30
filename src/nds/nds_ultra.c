@@ -52,8 +52,20 @@ s32 osSendMesg(OSMesgQueue* mq, OSMesg msg, s32 flag) {
 }
 
 s32 osRecvMesg(OSMesgQueue* mq, OSMesg* msg, s32 flag) {
-    int state = nds_enter_critical();
+    extern OSMesgQueue* D_800EA3B4;
     s32 result = -1;
+    int state;
+
+    // The game has to wait for resets of the audio engine, which happen in an interrupt. Everything
+    // else that it waits for is already done, as DMA isn't asynchronous.
+    if (flag == OS_MESG_BLOCK && mq == D_800EA3B4) {
+        int tries = 120;
+        while (((volatile OSMesgQueue*) mq)->validCount == 0 && tries-- > 0) {
+            nds_wait_vblank();
+        }
+    }
+
+    state = nds_enter_critical();
 
     if (mq->validCount > 0) {
         if (msg != NULL) {
