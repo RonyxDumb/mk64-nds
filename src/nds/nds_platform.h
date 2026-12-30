@@ -53,6 +53,15 @@ void nds_game_main(void);
 // nds_renderer.c
 void nds_renderer_init(void);
 void nds_renderer_draw(const void *displayList);
+// Results of loads that are repeated in every frame. Data are only valid if nothing has written over them.
+struct NdsRepeat {
+    const void *source, *dest;
+    uint32_t size, sum;
+};
+int nds_begin_kart_load(const void *rom, void *dest, uint32_t size);
+void nds_end_kart_load(const void *rom, void *dest, uint32_t size);
+int nds_is_repeat(const struct NdsRepeat *r, const void *source, const void *dest, uint32_t size);
+void nds_set_repeat(struct NdsRepeat *r, const void *source, const void *dest, uint32_t size);
 void nds_texture_changed(const void *addr, size_t size);
 
 // nds_audio.c

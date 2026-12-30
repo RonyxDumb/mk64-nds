@@ -3,13 +3,21 @@
  */
 #include <ultra64.h>
 #include <decode.h>
+#include "buffers.h"
 
 #include "nds_platform.h"
 
-#include "../../tools/libtkmk00.c"
+#include "nds_tkmk00.h"
 
 static u32 read_u32(const u8* data) {
     return (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+}
+
+static void write_u32_be(u8* data, u32 value) {
+    data[0] = value >> 24;
+    data[1] = value >> 16;
+    data[2] = value >> 8;
+    data[3] = value;
 }
 
 __attribute__((section(".itcm"), noinline)) static void decode(const u8* in, u8* out) {
@@ -40,9 +48,68 @@ __attribute__((section(".itcm"), noinline)) static void decode(const u8* in, u8*
     (void) start;
 }
 
+static u32 sample_words(const u32* data, u32 size) {
+    u32 count = size / 4, step = count / 24 + 1, sum = size, i;
+    for (i = 0; i < count; i += step) {
+        sum = (sum ^ data[i]) * 0x9E3779B1;
+    }
+    return sum;
+}
+
+int nds_is_repeat(const struct NdsRepeat* r, const void* source, const void* dest, uint32_t size) {
+    return r->source == source && r->dest == dest && r->size == size && r->sum == sample_words(dest, size);
+}
+
+void nds_set_repeat(struct NdsRepeat* r, const void* source, const void* dest, uint32_t size) {
+    r->source = source;
+    r->dest = dest;
+    r->size = size;
+    r->sum = sample_words(dest, size);
+}
+
+#define NUM_KART_TEXTURES (2 * 2 * 8)
+static struct NdsRepeat sKartLoads[NUM_KART_TEXTURES], sKartDecodes[NUM_KART_TEXTURES];
+
+static int kart_texture_index(const void* encoded) {
+    uintptr_t offset = (uintptr_t) encoded - (uintptr_t) gEncodedKartTexture;
+    if (offset >= NUM_KART_TEXTURES * sizeof(struct_D_802DFB80) || offset % sizeof(struct_D_802DFB80) != 0) {
+        return -1;
+    }
+    return offset / sizeof(struct_D_802DFB80);
+}
+
+// Called before loading something from the ROM; tells if it's the texture of a kart that is still there
+int nds_begin_kart_load(const void* rom, void* dest, uint32_t size) {
+    int i = kart_texture_index(dest);
+    if (i < 0) {
+        return 0;
+    }
+    if (nds_is_repeat(&sKartLoads[i], rom, dest, size)) {
+        return 1;
+    }
+    sKartDecodes[i].source = NULL;
+    return 0;
+}
+
+void nds_end_kart_load(const void* rom, void* dest, uint32_t size) {
+    int i = kart_texture_index(dest);
+    if (i >= 0) {
+        nds_set_repeat(&sKartLoads[i], rom, dest, size);
+    }
+}
+
 void mio0decode(u8* arg0, u8* arg1) {
+    int i = kart_texture_index(arg0);
+    u32 size = MIO0_SIZE(arg0);
+
+    if (i >= 0 && nds_is_repeat(&sKartDecodes[i], arg0, arg1, size)) {
+        return;
+    }
     decode(arg0, arg1);
-    nds_texture_changed(arg1, MIO0_SIZE(arg0));
+    nds_texture_changed(arg1, size);
+    if (i >= 0) {
+        nds_set_repeat(&sKartDecodes[i], arg0, arg1, size);
+    }
 }
 
 void func_80040030(u8* arg0, u8* arg1) {
@@ -131,11 +198,8 @@ s32 mio0encode(s32 input, s32 size, s32 output) {
 
 void tkmk00decode(u32* in, u8* tmp, u16* out, s32 alphaColor) {
     const u8* header = (const u8*) in;
-    int count = ((header[8] << 8) | header[9]) * ((header[10] << 8) | header[11]), i;
+    int count = ((header[8] << 8) | header[9]) * ((header[10] << 8) | header[11]);
 
-    tkmk00_decode((u8*) in, tmp, (u8*) out, alphaColor);
-    for (i = 0; i < count; i++) {
-        out[i] = __builtin_bswap16(out[i]);
-    }
+    tkmk_decode(header, tmp, out, alphaColor);
     nds_texture_changed(out, count * 2);
 }

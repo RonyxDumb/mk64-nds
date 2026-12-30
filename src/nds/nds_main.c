@@ -78,6 +78,10 @@ s32 osPiStartDma(OSIoMesg* mb, s32 priority, s32 direction, uintptr_t devAddr, v
                  OSMesgQueue* mq) {
     const void* loaded = nds_rom_to_ram((const void*) devAddr);
 
+    if (nds_begin_kart_load((const void*) devAddr, vAddr, nbytes)) {
+        osSendMesg(mq, (OSMesg) mb, OS_MESG_NOBLOCK);
+        return 0;
+    }
     if (loaded != NULL) {
         memcpy(vAddr, loaded, nbytes);
     } else if (devAddr >= 0x01000000) { // a pointer to a sample or bank in RAM
@@ -88,6 +92,7 @@ s32 osPiStartDma(OSIoMesg* mb, s32 priority, s32 direction, uintptr_t devAddr, v
     if (loaded == NULL || devAddr >= (uintptr_t) _kart_texturesSegmentRomStart) {
         nds_texture_changed(vAddr, nbytes);
     }
+    nds_end_kart_load((const void*) devAddr, vAddr, nbytes);
     osSendMesg(mq, (OSMesg) mb, OS_MESG_NOBLOCK);
     return 0;
 }

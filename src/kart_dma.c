@@ -360,6 +360,28 @@ void load_player_data(UNUSED Player* player, s32 arg1, void* vAddr, u16 size) {
  * @param size Size of data to read
  */
 void load_player_data_non_blocking(UNUSED Player* player, s32 arg1, void* vAddr, u16 size) {
+#ifdef TARGET_NDS
+    // The colors of the wheels alternate between a few palettes that are next to each other
+    enum { WINDOW = 0x180 };
+    static struct {
+        uintptr_t rom;
+        ALIGNED8 u8 data[WINDOW];
+    } sWheels[NUM_PLAYERS];
+    s32 index = player - gPlayers;
+    uintptr_t rom = (uintptr_t) &_kart_texturesSegmentRomStart[SEGMENT_OFFSET(arg1)];
+
+    if (index >= 0 && index < NUM_PLAYERS && size <= 0x80) {
+        if (sWheels[index].rom != (rom & ~0xFF)) {
+            sWheels[index].rom = rom & ~0xFF;
+            osPiStartDma(&gDmaIoMesg, OS_MESG_PRI_NORMAL, OS_READ, rom & ~0xFF, sWheels[index].data, WINDOW,
+                         &gDmaMesgQueue);
+        } else {
+            osSendMesg(&gDmaMesgQueue, (OSMesg) &gDmaIoMesg, OS_MESG_NOBLOCK);
+        }
+        memcpy(vAddr, sWheels[index].data + (rom & 0xFF), size);
+        return;
+    }
+#endif
     osInvalDCache(vAddr, size);
 
     osPiStartDma(&gDmaIoMesg, OS_MESG_PRI_NORMAL, OS_READ,

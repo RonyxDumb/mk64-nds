@@ -1701,22 +1701,22 @@ void course_update_path_point(Player* player, s8 playerId) {
 void func_80090178(Player* player, s8 playerId, Vec3f arg2, Vec3f arg3) {
     u16 test;
     TrackPathPoint* temp_v1;
-    f32 spF8[4] = { 0.0f, 0.0f, -700.0f, 700.0f };
-    f32 spE8[4] = { 700.0f, -700.0f, 0.0f, 0.0f };
-    f32 spD8[4] = { 0.0f, 0.0f, -650.0f, 650.0f };
-    f32 spC8[4] = { 650.0f, -650.0f, 0.0f, 0.0f };
-    f32 spB8[4] = { 0.0f, 0.0f, -400.0f, 400.0f };
-    f32 spA8[4] = { 400.0f, -400.0f, 0.0f, 0.0f };
-    f32 sp98[4] = { 0.0f, 0.0f, -350.0f, 350.0f };
-    f32 sp88[4] = { 350.0f, -350.0f, 0.0f, 0.0f };
-    f32 sp78[4] = { 0.0f, 0.0f, -675.0f, 675.0f };
-    f32 sp68[4] = { 675.0f, -675.0f, 0.0f, 0.0f };
-    f32 sp58[4] = { 0.0f, 0.0f, -550.0f, 550.0f };
-    f32 sp48[4] = { 550.0f, -550.0f, 0.0f, 0.0f };
-    f32 sp38[4] = { 0.0f, 0.0f, -575.0f, 575.0f };
-    f32 sp28[4] = { 575.0f, -575.0f, 0.0f, 0.0f };
-    f32 sp18[4] = { 10.0f, -10.0f, -575.0f, 575.0f };
-    f32 sp08[4] = { 575.0f, -575.0f, 10.0f, -10.0f };
+    CONST_TABLE f32 spF8[4] = { 0.0f, 0.0f, -700.0f, 700.0f };
+    CONST_TABLE f32 spE8[4] = { 700.0f, -700.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 spD8[4] = { 0.0f, 0.0f, -650.0f, 650.0f };
+    CONST_TABLE f32 spC8[4] = { 650.0f, -650.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 spB8[4] = { 0.0f, 0.0f, -400.0f, 400.0f };
+    CONST_TABLE f32 spA8[4] = { 400.0f, -400.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 sp98[4] = { 0.0f, 0.0f, -350.0f, 350.0f };
+    CONST_TABLE f32 sp88[4] = { 350.0f, -350.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 sp78[4] = { 0.0f, 0.0f, -675.0f, 675.0f };
+    CONST_TABLE f32 sp68[4] = { 675.0f, -675.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 sp58[4] = { 0.0f, 0.0f, -550.0f, 550.0f };
+    CONST_TABLE f32 sp48[4] = { 550.0f, -550.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 sp38[4] = { 0.0f, 0.0f, -575.0f, 575.0f };
+    CONST_TABLE f32 sp28[4] = { 575.0f, -575.0f, 0.0f, 0.0f };
+    CONST_TABLE f32 sp18[4] = { 10.0f, -10.0f, -575.0f, 575.0f };
+    CONST_TABLE f32 sp08[4] = { 575.0f, -575.0f, 10.0f, -10.0f };
 
     switch (gCurrentCourseId) {
         case COURSE_YOSHI_VALLEY:

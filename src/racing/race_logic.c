@@ -1135,7 +1135,7 @@ void func_802903D8(Player* playerOne, Player* playerTwo) {
     f32 temp_f16;
     f32 temp_f2;
 
-    f32 gFloatArray802B8790[] = { 1.2, 1.0, 0.9, 0.7, 2.0, 1.8, 0.9, 2.3 };
+    CONST_TABLE f32 gFloatArray802B8790[] = { 1.2, 1.0, 0.9, 0.7, 2.0, 1.8, 0.9, 2.3 };
 
     f32 sp24 = gFloatArray802B8790[playerOne->characterId];
     f32 sp20 = gFloatArray802B8790[playerTwo->characterId];

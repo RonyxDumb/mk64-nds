@@ -160,6 +160,7 @@ struct Texture {
 
 static struct Texture sTextures[MAX_TEXTURES];
 static u32 sTextureSerial;
+static int sNumTextures; // number of entries of sTextures that have been in use
 static struct Texture *sFreeTextures, *sRetiredTextures;
 static u32 sTextureBlocks[128]; // blocks of 4 KB in RAM that textures were loaded from
 static u32 sFailedSize; // textures from this size on didn't fit in the current frame
@@ -322,7 +323,7 @@ void nds_texture_changed(const void* addr, size_t size) {
         }
     }
 
-    for (i = 0; i < MAX_TEXTURES; i++) {
+    for (i = 0; i < sNumTextures; i++) {
         if (sTextures[i].used == 1 && sTextures[i].addr < start + size &&
             sTextures[i].addr + sTextures[i].bytes > start) {
             retire_texture(&sTextures[i]);
@@ -379,12 +380,22 @@ static int alloc_texture_memory(struct Texture* tex, u32 size) {
     // A single old slot can be better than a whole page
     if (pages == 1 && (best < 0 || bestFrame != 0)) {
         struct Texture* oldest = NULL;
-        for (j = 0; j < MAX_TEXTURES; j++) {
+        int freed = 0;
+        for (j = 0; j < sNumTextures; j++) {
             struct Texture* other = &sTextures[j];
             if (other->used == 1 && sPages[other->page].class == class && !in_use(other->lastFrame) &&
                 (oldest == NULL || other->lastFrame < oldest->lastFrame)) {
-                oldest = other;
+                // Free everything that is old enough, so that this isn't needed for each texture
+                if (other->lastFrame + 30 < sFrame && sPages[other->page].count > 1) {
+                    remove_texture(other);
+                    freed = 1;
+                } else {
+                    oldest = other;
+                }
             }
+        }
+        if (freed) {
+            return alloc_texture_memory(tex, size);
         }
         if (oldest != NULL && (best < 0 || oldest->lastFrame + 30 < sFrame)) {
             u32 vram = oldest->vram;
@@ -409,7 +420,7 @@ static int alloc_texture_memory(struct Texture* tex, u32 size) {
             continue;
         }
         count = sPages[first].pages;
-        for (j = 0; j < MAX_TEXTURES; j++) {
+        for (j = 0; j < sNumTextures; j++) {
             if (sTextures[j].used == 1 && sTextures[j].page == first) {
                 remove_texture(&sTextures[j]);
             }
@@ -842,7 +853,7 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
 
         if (sFreeTextures == NULL) {
             struct Texture* oldest = NULL;
-            for (i = 0; i < MAX_TEXTURES; i++) {
+            for (i = 0; i < sNumTextures; i++) {
                 if (sTextures[i].used == 1 && !in_use(sTextures[i].lastFrame) &&
                     (oldest == NULL || sTextures[i].lastFrame < oldest->lastFrame)) {
                     oldest = &sTextures[i];
@@ -867,6 +878,9 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
         }
         tex->used = 1;
         tex->serial = ++sTextureSerial;
+        if (tex >= sTextures + sNumTextures) {
+            sNumTextures = tex - sTextures + 1;
+        }
         tex->addr = addr;
         for (i = ((u32) addr & 0xFFFFFF) >> 12; i <= (((u32) addr + srcSize - 1) & 0xFFFFFF) >> 12; i++) {
             sTextureBlocks[i >> 5] |= 1u << (i & 31);
@@ -1202,6 +1216,8 @@ static struct Material {
     u32 serial, hash1, hash2;
     u32 colorSum, colorFrame;
 } sMaterials[MAX_MATERIALS];
+static u32 sMaterialHashes[MAX_MATERIALS]; // sets of 4
+static u8 sMaterialNext[MAX_MATERIALS / 4];
 
 static inline int palette_words(const struct Tile* t) {
     return (t->siz == G_IM_SIZ_4b) ? 8 : 128;
@@ -1281,8 +1297,21 @@ static ITCM void update_material(int isRect, const struct Tile* t) {
     }
 
     if (canCache) {
-        m = &sMaterials[(hash_words(&key, MATERIAL_WORDS) >> 4) % MAX_MATERIALS];
-        if (equal_words(&m->key, &key, MATERIAL_WORDS) && is_material_valid(m, t)) {
+        u32 hash = hash_words(&key, MATERIAL_WORDS), set = (hash >> 4) % (MAX_MATERIALS / 4) * 4;
+        int way, found = 0;
+
+        for (way = 0; way < 4 && !found; way++) {
+            if (sMaterialHashes[set + way] == hash) {
+                m = &sMaterials[set + way];
+                found = equal_words(&m->key, &key, MATERIAL_WORDS);
+            }
+        }
+        if (!found) {
+            way = set + (sMaterialNext[set / 4]++ & 3);
+            m = &sMaterials[way];
+            sMaterialHashes[way] = hash;
+        }
+        if (found && is_material_valid(m, t)) {
             sMat = m->result;
         } else {
             sFound.texture = NULL;
@@ -2198,7 +2227,7 @@ void nds_renderer_init(void) {
     sStagingSize = nds_is_dsi() ? STAGING_SIZE_DSI : STAGING_SIZE_DS;
     sStaging = nds_alloc(sStagingSize);
     sSegments[2] = 0x02000000;
-    for (i = 0; i < MAX_TEXTURES; i++) {
+    for (i = MAX_TEXTURES - 1; i >= 0; i--) { // the first ones are used first
         sTextures[i].next = sFreeTextures;
         sFreeTextures = &sTextures[i];
     }

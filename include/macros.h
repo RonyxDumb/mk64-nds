@@ -84,6 +84,13 @@
     }
 
 #ifdef TARGET_NDS
+// Local tables that don't need to be copied to the stack
+#define CONST_TABLE static const
+#else
+#define CONST_TABLE
+#endif
+
+#ifdef TARGET_NDS
 // The DS has no address translation; all of these are the same
 #define VIRTUAL_TO_PHYSICAL(addr) ((uintptr_t) (addr))
 #define PHYSICAL_TO_VIRTUAL(addr) ((uintptr_t) (addr))

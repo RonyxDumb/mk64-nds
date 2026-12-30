@@ -1464,6 +1464,16 @@ void update_player(s32 playerId) {
                 player->effects &= ~REVERSE_EFFECT;
                 player->kartProps &= ~BACK_UP;
             }
+#ifdef TARGET_NDS
+            // Players controlled by the CPU find their place on the track in the update in which they also steer
+            if ((player->type & PLAYER_CPU) && !(player->type & PLAYER_HUMAN) &&
+                (playerId & 1) != (gIncrementUpdatePlayer & 1) && gCurrentCourseId != COURSE_AWARD_CEREMONY) {
+                gIsPlayerNewPathPoint = false;
+                gCrossedFinishLine[playerId] = 0;
+                sSomeNearestPathPoint = gNearestPathPointByPlayerId[playerId];
+                gCurrentNearestPathPoint = sSomeNearestPathPoint;
+            } else
+#endif
             update_player_path_completion(playerId, player);
 
             // Because this takes place in a per-player loop and runs primarily when player 1 crosses the finish line,

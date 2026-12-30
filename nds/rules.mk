@@ -162,3 +162,6 @@ $(NDS_ROM): $(NDS_ARM9) $(NDS_ARM7) $(NDS_NITROFS)/romdata.bin
 
 .PHONY: nds
 DUMMY != mkdir -p $(BUILD_DIR)/src/nds/arm7
+
+# The list of functions in ITCM is applied when compiling
+$(O_FILES): nds/itcm.txt

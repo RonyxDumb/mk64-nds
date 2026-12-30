@@ -9,6 +9,9 @@
 #include "main.h"
 #include "memory.h"
 #include "collision.h"
+#ifdef TARGET_NDS
+#include "nds/nds_platform.h"
+#endif
 #include "math_util.h"
 #include "code_800029B0.h"
 #include <defines.h>
@@ -1961,6 +1964,47 @@ void generate_collision_grid(void) {
 
     // 32x32 grid
     for (j = 0; j < GRID_SIZE; j++) {
+#ifdef TARGET_NDS
+        // First find the triangles that touch this row, in a list that is much faster to go through
+        struct {
+            u16 index;
+            s16 minX, maxX;
+        }* row = nds_scratch(gCollisionMeshCount * sizeof(*row));
+        s32 count = 0;
+
+        if (row != NULL) {
+            minZ = (gCourseMinZ + (sectionZ * j)) - 20;
+            maxZ = minZ + sectionZ + 40;
+            for (i = 0; i < gCollisionMeshCount; i++) {
+                triangle = gCollisionMesh + i;
+                if (triangle->maxZ >= minZ && triangle->minZ <= maxZ) {
+                    row[count].index = i;
+                    row[count].minX = triangle->minX;
+                    row[count].maxX = triangle->maxX;
+                    count++;
+                }
+            }
+            for (k = 0; k < GRID_SIZE; k++) {
+                CollisionGrid* cell = &gCollisionGrid[k + j * GRID_SIZE];
+
+                minX = (gCourseMinX + (sectionX * k)) - 20;
+                maxX = minX + sectionX + 40;
+                for (i = 0; i < count; i++) {
+                    if (row[i].maxX < minX || row[i].minX > maxX) {
+                        continue;
+                    }
+                    if (is_triangle_intersecting_bounding_box(minX, maxX, minZ, maxZ, row[i].index) == 1) {
+                        if (cell->numTriangles == 0) {
+                            cell->triangle = gNumCollisionTriangles;
+                        }
+                        cell->numTriangles++;
+                        gCollisionIndices[gNumCollisionTriangles++] = row[i].index;
+                    }
+                }
+            }
+            continue;
+        }
+#endif
         for (k = 0; k < GRID_SIZE; k++) {
             index = k + j * GRID_SIZE;
 

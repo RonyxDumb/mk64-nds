@@ -2302,8 +2302,14 @@ static s32 is_actor_far_away(s32 x, s32 z, struct Actor* actor) {
 void evaluate_collision_for_players_and_actors(void) {
     // Permanent actors are only checked against players that are close to them at the start of a frame
     static u8 sNearActors[NUM_PLAYERS][ACTOR_LIST_SIZE], sNumNear[NUM_PLAYERS];
-    s32 i, j;
+    u8 active[ACTOR_LIST_SIZE];
+    s32 i, j, numActive = 0;
 
+    for (j = gNumPermanentActors; j < ACTOR_LIST_SIZE; j++) {
+        if ((gActorList[j].flags & 0xC000) == 0xC000) {
+            active[numActive++] = j;
+        }
+    }
     for (i = 0; i < NUM_PLAYERS; i++) {
         Player* player = &gPlayers[i];
         s32 count = 0;
@@ -2321,9 +2327,8 @@ void evaluate_collision_for_players_and_actors(void) {
             continue;
         }
         func_802977E4(player);
-        for (j = 0; j < sNumNear[i] + ACTOR_LIST_SIZE - gNumPermanentActors; j++) {
-            struct Actor* actor =
-                &gActorList[(j < sNumNear[i]) ? sNearActors[i][j] : j - sNumNear[i] + gNumPermanentActors];
+        for (j = 0; j < sNumNear[i] + numActive; j++) {
+            struct Actor* actor = &gActorList[(j < sNumNear[i]) ? sNearActors[i][j] : active[j - sNumNear[i]]];
 
             if ((actor->flags & 0xC000) == 0xC000 && !(player->effects & SQUISH_EFFECT)) {
                 evaluate_collision_between_player_actor(player, actor);
