@@ -110,9 +110,21 @@ $(BUILD_DIR)/src/ending/%.seg.o: $(BUILD_DIR)/src/ending/%.o
 $(BUILD_DIR)/src/nds/%.o: NDS_WARNINGS := -Wall
 $(BUILD_DIR)/src/nds/%.o: NDS_INCLUDES += -isystem $(BLOCKSDS)/libs/libnds/include
 
-$(NDS_ARM9): $(NDS_ARM9_OBJS) $(NDS_ROMDATA) $(NDS_SEGMENT_ELFS)
+# The game uses floats everywhere, so put the routines for those in the fastest memory
+NDS_SOFTFLOAT_DIR := $(BUILD_DIR)/softfloat
+NDS_SOFTFLOAT := $(NDS_SOFTFLOAT_DIR)/softfloat.o
+NDS_SOFTFLOAT_MEMBERS := _arm_addsubsf3.o _arm_muldivsf3.o _arm_cmpsf2.o _arm_fixsfsi.o _divsi3.o
+
+$(NDS_SOFTFLOAT):
+	$(call print,Extracting float routines:,libgcc,$@)
+	$(V)mkdir -p $(NDS_SOFTFLOAT_DIR)
+	$(V)cd $(NDS_SOFTFLOAT_DIR) && $(CROSS)ar x $$($(CC) $(NDS_ARCH) -print-libgcc-file-name) $(NDS_SOFTFLOAT_MEMBERS)
+	$(V)$(LD) -r -o $(NDS_SOFTFLOAT_DIR)/combined.o $(addprefix $(NDS_SOFTFLOAT_DIR)/,$(NDS_SOFTFLOAT_MEMBERS))
+	$(V)$(OBJCOPY) --rename-section .text=.itcm $(NDS_SOFTFLOAT_DIR)/combined.o $@
+
+$(NDS_ARM9): $(NDS_SOFTFLOAT) $(NDS_ARM9_OBJS) $(NDS_ROMDATA) $(NDS_SEGMENT_ELFS)
 	$(call print,Linking ARM9 binary:,$(BUILD_DIR),$@)
-	$(V)$(CC) $(NDS_ARCH) -specs=$(BLOCKSDS)/sys/crts/dsi_arm9.specs -o $@ $(NDS_ARM9_OBJS) \
+	$(V)$(CC) $(NDS_ARCH) -specs=$(BLOCKSDS)/sys/crts/dsi_arm9.specs -o $@ $(NDS_ARM9_OBJS) $(NDS_SOFTFLOAT) \
 	  -Wl,-Map,$(BUILD_DIR)/arm9.map -Wl,--no-check-sections -Wl,-T,nds/symbols.ld \
 	  $(foreach elf,$(NDS_ROMDATA) $(NDS_SEGMENT_ELFS),-Wl,-R,$(elf)) \
 	  -L$(BLOCKSDS)/libs/libnds/lib -Wl,--start-group -lnds9 -lc -lm -Wl,--end-group

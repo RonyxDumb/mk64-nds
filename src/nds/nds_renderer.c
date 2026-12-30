@@ -473,6 +473,41 @@ static u32 upload_palette(const u16* colors, int count) {
     return addr >> 4;
 }
 
+/**
+ * Palettes are often the same as before, so remember where the result is for what they're made of.
+ */
+struct PaletteKey {
+    const u16* colors[2]; // for color indexed textures, or the format otherwise
+    u32 frame;            // colors in RAM are only checked once per frame
+    s16 base[3], slope[3];
+    u8 usesAlpha, bake;
+    u16 size;
+};
+
+static struct {
+    struct PaletteKey key;
+    u32 hash1, hash2; // of the palette that was uploaded
+    u32 addr;         // as used by the hardware
+    u32 key3;
+    s16 swapIndex;
+    s16 isTransparent;
+} sPaletteCache[128];
+
+static u32 hash_words(const void* data, int words) {
+    const u32* w = data;
+    u32 hash = 0;
+
+    while (words-- > 0) {
+        hash = (hash ^ *w++) * 0x01000193;
+        hash ^= hash >> 15;
+    }
+    return hash;
+}
+
+static struct Palette* palette_at(u32 addr) {
+    return (addr >= 0x1000) ? &sPalettes[LARGE_PALETTES + ((addr - 0x1000) >> 2)] : &sPalettes[addr >> 5];
+}
+
 static inline u16 rgba16(u16 c) {
     return (c >> 11) | (((c >> 6) & 31) << 5) | (((c >> 1) & 31) << 10) | (c << 15);
 }
@@ -631,7 +666,9 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
     u32 key1, key2, key3 = 0, hash, sample = 0, srcSize;
     u16 palette[256];
     int paletteSize = 0, swapIndex = -1;
-    int transparent[256];
+    u8 transparent[256];
+    struct PaletteKey paletteKey;
+    int cache = 0, paletteReady = 0;
 
     for (i = 0; i < 8; i++) {
         const struct Load* other = &sLoads[(sNextLoad - 1 - i) & 7];
@@ -665,6 +702,47 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
     // Palettes are handled before the lookup, as they often change
     if (tile->fmt == G_IM_FMT_CI) {
         paletteSize = (tile->siz == G_IM_SIZ_4b) ? 16 : 256;
+        format = (paletteSize == 16) ? GX_TEX_PAL16 : GX_TEX_PAL256;
+        bits = (paletteSize == 16) ? 4 : 8;
+        paletteKey.colors[0] = sTlut[(paletteSize == 16) ? tile->palette & 15 : 0];
+        paletteKey.colors[1] = (paletteSize == 16) ? NULL : sTlut[15];
+        paletteKey.frame = sFrame;
+    } else if (tile->fmt == G_IM_FMT_IA || tile->fmt == G_IM_FMT_I) {
+        format = GX_TEX_A3I5;
+        if (usesAlpha && (tile->fmt == G_IM_FMT_I || tile->siz == G_IM_SIZ_16b)) {
+            format = GX_TEX_A5I3;
+        }
+        paletteSize = (format == GX_TEX_A3I5) ? 32 : 8;
+        bits = 8;
+        paletteKey.colors[0] = paletteKey.colors[1] = NULL;
+        paletteKey.frame = 0;
+    } else {
+        format = GX_TEX_RGB;
+        bits = 16;
+    }
+    if (paletteSize != 0) {
+        for (i = 0; i < 3; i++) {
+            paletteKey.base[i] = bake ? base[i] : 0;
+            paletteKey.slope[i] = bake ? texelSlope[i] : 0;
+        }
+        paletteKey.usesAlpha = usesAlpha;
+        paletteKey.bake = bake;
+        paletteKey.size = paletteSize;
+        cache = hash_words(&paletteKey, sizeof(paletteKey) / 4) % 128;
+        if (memcmp(&sPaletteCache[cache].key, &paletteKey, sizeof(paletteKey)) == 0) {
+            struct Palette* pal = palette_at(sPaletteCache[cache].addr);
+            if (pal->hash1 == sPaletteCache[cache].hash1 && pal->hash2 == sPaletteCache[cache].hash2) {
+                pal->lastFrame = sFrame;
+                paletteReady = 1;
+                key3 = sPaletteCache[cache].key3;
+                isTransparent = sPaletteCache[cache].isTransparent;
+                swapIndex = sPaletteCache[cache].swapIndex;
+            }
+        }
+    }
+    if (paletteReady) {
+        // This is only needed again if the texture has to be converted
+    } else if (tile->fmt == G_IM_FMT_CI) {
         for (i = 0; i < paletteSize; i += 16) {
             const u16* colors = sTlut[(paletteSize == 16) ? tile->palette & 15 : i >> 4];
             for (x = 0; x < 16; x++) {
@@ -694,24 +772,13 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
                                    base[2] + b * texelSlope[2] / 255);
             }
         }
-        format = (paletteSize == 16) ? GX_TEX_PAL16 : GX_TEX_PAL256;
-        bits = (paletteSize == 16) ? 4 : 8;
-    } else if (tile->fmt == G_IM_FMT_IA || tile->fmt == G_IM_FMT_I) {
-        format = GX_TEX_A3I5;
-        if (usesAlpha && (tile->fmt == G_IM_FMT_I || tile->siz == G_IM_SIZ_16b)) {
-            format = GX_TEX_A5I3;
-        }
-        paletteSize = (format == GX_TEX_A3I5) ? 32 : 8;
+    } else if (paletteSize != 0) {
         for (i = 0; i < paletteSize; i++) {
             int level = i * 255 / (paletteSize - 1);
             palette[i] = bake ? rgb15(base[0] + level * texelSlope[0] / 255, base[1] + level * texelSlope[1] / 255,
                                       base[2] + level * texelSlope[2] / 255)
                               : rgb15(level, level, level);
         }
-        bits = 8;
-    } else {
-        format = GX_TEX_RGB;
-        bits = 16;
     }
 
     key1 = (tile->fmt << 29) | (tile->siz << 27) | (usesAlpha << 26) | stride;
@@ -734,6 +801,14 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
 
     if (tex == NULL) {
         u32 size = ((bits << logW) << logH) >> 3;
+        if (isTransparent && paletteReady) {
+            for (i = 0; i < paletteSize; i += 16) {
+                const u16* colors = sTlut[(paletteSize == 16) ? tile->palette & 15 : i >> 4];
+                for (x = 0; x < 16; x++) {
+                    transparent[i + x] = colors == NULL || !(colors[x] & 1);
+                }
+            }
+        }
         int fullW = 1 << logW, fullH = 1 << logH;
         u8* out;
 
@@ -854,7 +929,21 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
         touch_texture(tex);
     }
 
-    sMat.palette = paletteSize ? upload_palette(palette, paletteSize) : 0;
+    if (paletteSize == 0) {
+        sMat.palette = 0;
+    } else {
+        if (!paletteReady) {
+            u32 where = upload_palette(palette, paletteSize);
+            sPaletteCache[cache].key = paletteKey;
+            sPaletteCache[cache].addr = where;
+            sPaletteCache[cache].hash1 = palette_at(where)->hash1;
+            sPaletteCache[cache].hash2 = palette_at(where)->hash2;
+            sPaletteCache[cache].key3 = key3;
+            sPaletteCache[cache].isTransparent = isTransparent;
+            sPaletteCache[cache].swapIndex = swapIndex;
+        }
+        sMat.palette = sPaletteCache[cache].addr;
+    }
     sMat.teximage = tex->vram | ((logW - 3) << 20) | ((logH - 3) << 23) | (format << 26);
     if (isTransparent) {
         sMat.teximage |= 1 << 29;
@@ -879,11 +968,51 @@ static void set_axis_scale(int shift, int scale, int tileStart, s32* outScale, s
     *outOffset = -(tileStart << 2);
 }
 
+/*
+ * The result of the combiner for all corners, which only depends on a few words of state
+ */
+struct CombinerResult {
+    u32 key[5];
+    s16 base[3], texel[3], shade[3], both[3];
+    s16 alpha[4];
+    u8 usesTexel, usesShade, pureTexel;
+};
+
+static struct CombinerResult sCombinerCache[64];
+
+static ITCM const struct CombinerResult* eval_combiner(void) {
+    static const struct Corner corners[4] = { { 0, 0 }, { 255, 0 }, { 0, 255 }, { 255, 255 } };
+    u32 key[5] = { sCombine0, sCombine1, sPrimColor, sEnvColor, (sOtherModeH & (3 << 20)) | 1 };
+    struct CombinerResult* result = &sCombinerCache[hash_words(key, 5) % 64];
+    int i;
+
+    if (memcmp(result->key, key, sizeof(key)) == 0) {
+        return result;
+    }
+    memcpy(result->key, key, sizeof(key));
+    result->usesTexel = result->usesShade = 0;
+    result->pureTexel = 1;
+    for (i = 0; i < 3; i++) {
+        int c0 = eval_color(i, corners[0]), cT = eval_color(i, corners[1]);
+        int cS = eval_color(i, corners[2]), cTS = eval_color(i, corners[3]);
+        result->base[i] = c0;
+        result->texel[i] = cT - c0;
+        result->shade[i] = cS - c0;
+        result->both[i] = cTS - cT - cS + c0;
+        result->usesTexel |= result->texel[i] != 0 || result->both[i] != 0;
+        result->usesShade |= result->shade[i] != 0 || result->both[i] != 0;
+        result->pureTexel &= result->base[i] == 0 && result->shade[i] == 0;
+    }
+    for (i = 0; i < 4; i++) {
+        result->alpha[i] = eval_alpha(corners[i]);
+    }
+    return result;
+}
+
 /**
  * Translate the combiner, texture and render mode.
  */
-static void update_material(int isRect, const struct Tile* t) {
-    static const struct Corner corners[4] = { { 0, 0 }, { 255, 0 }, { 0, 255 }, { 255, 255 } };
+static ITCM void update_material(int isRect, const struct Tile* t) {
     s16 base[3], texel[3], shade[3], both[3];
     int cycle = (sOtherModeH >> 20) & 3;
     int hasTexture = (sTextureOn || isRect == 2) && isRect != 1;
@@ -903,20 +1032,19 @@ static void update_material(int isRect, const struct Tile* t) {
         translucent = 0;
         texEdge = 1;
     } else {
+        const struct CombinerResult* result = eval_combiner();
         for (i = 0; i < 3; i++) {
-            int c0 = eval_color(i, corners[0]), cT = eval_color(i, corners[1]);
-            int cS = eval_color(i, corners[2]), cTS = eval_color(i, corners[3]);
-            base[i] = c0;
-            texel[i] = cT - c0;
-            shade[i] = cS - c0;
-            both[i] = cTS - cT - cS + c0;
-            usesTexel |= texel[i] != 0 || both[i] != 0;
-            usesShade |= shade[i] != 0 || both[i] != 0;
-            pureTexel &= base[i] == 0 && shade[i] == 0;
+            base[i] = result->base[i];
+            texel[i] = result->texel[i];
+            shade[i] = result->shade[i];
+            both[i] = result->both[i];
         }
         for (i = 0; i < 4; i++) {
-            alpha[i] = eval_alpha(corners[i]);
+            alpha[i] = result->alpha[i];
         }
+        usesTexel = result->usesTexel;
+        usesShade = result->usesShade;
+        pureTexel = result->pureTexel;
         translucent = (sOtherModeL & FORCE_BL) && ((sOtherModeL >> 18) & 3) == 0 && !(sOtherModeL & CVG_X_ALPHA);
         if (cycle == 1) {
             translucent = (sOtherModeL & FORCE_BL) && ((sOtherModeL >> 16) & 3) == 0 && !(sOtherModeL & CVG_X_ALPHA);
@@ -1003,7 +1131,7 @@ static void update_material(int isRect, const struct Tile* t) {
  * Transformation
  */
 
-static void matrix_multiply(s32 out[4][4], const s32 a[4][4], const s32 b[4][4]) {
+static ITCM void matrix_multiply(s32 out[4][4], const s32 a[4][4], const s32 b[4][4]) {
     s32 result[4][4];
     int i, j;
 
@@ -1042,7 +1170,7 @@ static int scale_edge(int v, int max) {
  * Load the hardware matrix. The viewport is always the part of the screen that may be drawn to, and
  * the matrix is adjusted so that the image doesn't move.
  */
-static void load_matrix(const s32 vp[4]) {
+static ITCM void load_matrix(const s32 vp[4]) {
     int x0 = scale_edge(sScissor.x0, 256), x1 = scale_edge(sScissor.x1, 256);
     int y0 = scale_edge(sScissor.y0, 192), y1 = scale_edge(sScissor.y1, 192);
     s32 scaleX, scaleY, offsetX, offsetY;
@@ -1098,7 +1226,7 @@ static s32 next_layer(void) {
     return sFrontLayer;
 }
 
-static void update_transform(void) {
+static ITCM void update_transform(void) {
     s32 vp[4] = { sViewport.x0, sViewport.y0, sViewport.x1, sViewport.y1 };
     int usesDepth = (sGeometryMode & G_ZBUFFER) && (sOtherModeL & Z_CMP);
     s64 factor = SCENE_SCALE;
@@ -1334,7 +1462,7 @@ static int is_culled(int first, int last) {
 /**
  * Draw a rectangle in screen coordinates, with two fractional bits.
  */
-static void draw_rect(int x0, int y0, int x1, int y1, int s0, int t0, int s1, int t1) {
+static ITCM void draw_rect(int x0, int y0, int x1, int y1, int s0, int t0, int s1, int t1) {
     static const s32 screen[4] = { 0, 0, SCREEN_W, SCREEN_H };
     s32 layer = next_layer();
     int alpha = poly_alpha(255);

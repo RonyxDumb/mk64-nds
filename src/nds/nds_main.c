@@ -115,6 +115,15 @@ void nds_vblank_game(void) {
 /**
  * Draw a frame, and wait so that the game runs at 30 FPS at most.
  */
+int nds_elapsed_ticks(void) {
+    static u32 sLastTick;
+    u32 now = sVBlankCount;
+    u32 ticks = now - sLastTick;
+
+    sLastTick = now;
+    return (ticks < 2) ? 2 : (ticks > 5) ? 5 : ticks;
+}
+
 void exec_display_list(struct SPTask* spTask) {
     nds_renderer_draw(spTask->task.t.data_ptr);
     while (sVBlankCount - sLastFrame < 2) {

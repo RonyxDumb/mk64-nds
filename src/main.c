@@ -635,7 +635,7 @@ void race_logic_loop(void) {
         case SCREEN_MODE_1P:
 #ifdef TARGET_NDS
             // Physics run at a fixed 60 Hz, so catch up when frames take longer than 2 VBlanks
-            gTickSpeed = (sNumVBlanks < 2) ? 2 : (sNumVBlanks > 4) ? 4 : sNumVBlanks;
+            gTickSpeed = nds_elapsed_ticks();
 #else
             gTickSpeed = 2;
 #endif
