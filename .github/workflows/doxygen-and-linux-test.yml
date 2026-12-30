@@ -7,6 +7,8 @@ on:
 
 jobs:
   deploy:
+    # Needs secrets or settings of the original repository
+    if: github.repository == 'n64decomp/mk64'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

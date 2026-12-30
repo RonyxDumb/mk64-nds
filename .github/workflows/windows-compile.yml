@@ -8,6 +8,8 @@ on:
 
 jobs:
   build:
+    # Needs secrets or settings of the original repository
+    if: github.repository == 'n64decomp/mk64'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4.1.1

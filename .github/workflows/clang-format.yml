@@ -2,6 +2,8 @@ name: clang-format Check
 on: [push]
 jobs:
   formatting-check:
+    # Needs secrets or settings of the original repository
+    if: github.repository == 'n64decomp/mk64'
     name: Formatting Check
     runs-on: ubuntu-24.04
     strategy:

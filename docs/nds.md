@@ -30,6 +30,8 @@ Follow the [BlocksDS setup guide](https://blocksds.skylyrac.net/docs/setup/), an
 `blocksds-toolchain` package. The build looks for it in `/opt/wonderful`; if it's somewhere else, set
 `WONDERFUL_TOOLCHAIN` to its location.
 
+The port was made with BlocksDS 2.1.0 and its GCC 16.2.0.
+
 With Docker, the toolchain can be copied out of the official image instead:
 
 ```bash
@@ -78,7 +80,7 @@ your ROM, so don't share it.
 | SELECT | L | Music volume, options in GAME SELECT |
 | START | START | Pause |
 
-Holding L + R + START + SELECT exits the game.
+Holding L + R + START + SELECT exits the game. The bottom screen isn't used and stays black.
 
 ## Saves
 

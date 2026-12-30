@@ -33,11 +33,20 @@ static void vblank_handler(void) {
     nds_vblank_game();
 }
 
-static void init_video(void) {
+/**
+ * The bottom screen isn't used. It has to be on without any layers to be black, as a screen that is
+ * off is white.
+ */
+static void init_bottom_screen(void) {
     powerOn(POWER_ALL);
-    videoSetMode(MODE_0_3D);
-    videoSetModeSub(0);
     lcdMainOnTop();
+    BG_PALETTE_SUB[0] = RGB15(0, 0, 0);
+    videoSetModeSub(MODE_0_2D);
+    setBrightness(2, 0);
+}
+
+static void init_video(void) {
+    videoSetMode(MODE_0_3D);
     REG_BG0CNT = BG_PRIORITY(0);
 
     glInit();
@@ -52,6 +61,7 @@ static void init_video(void) {
 
 static void nds_platform_init(void) {
     defaultExceptionHandler();
+    init_bottom_screen();
     if (isDSiMode()) {
         setCpuClock(true);
     }

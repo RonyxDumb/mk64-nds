@@ -5,6 +5,8 @@ on:
       - master
 jobs:
   formatting-check:
+    # Needs secrets or settings of the original repository
+    if: github.repository == 'n64decomp/mk64'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
