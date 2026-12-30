@@ -3,7 +3,7 @@
 
 #include "audio/internal.h"
 
-#ifdef TARGET_N64
+#ifndef TARGET_NDS
 #define IS_BIG_ENDIAN 1
 #endif
 

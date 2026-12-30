@@ -39,6 +39,9 @@
 #include <debug.h>
 #include "crash_screen.h"
 #include "buffers/gfx_output_buffer.h"
+#ifdef TARGET_NDS
+#include "nds/nds_main.h"
+#endif
 
 void func_80091B78(void);
 void audio_init(void);
@@ -194,6 +197,7 @@ UNUSED s16 D_800DC590 = 0;
 f32 gVBlankTimer = 0.0f;
 f32 gCourseTimer = 0.0f;
 
+#ifndef TARGET_NDS // The DS port has no threads, see src/nds/nds_main.c
 void create_thread(OSThread* thread, OSId id, void (*entry)(void*), void* arg, void* sp, OSPri pri) {
     thread->next = NULL;
     thread->queue = NULL;
@@ -262,11 +266,18 @@ void start_sptask(s32 taskType) {
     gActiveSPTask->state = SPTASK_STATE_RUNNING;
 }
 
+#endif
+
 /**
  * Initializes the Fast3D OSTask structure.
  * Loads F3DEX or F3DLX based on the number of players
  **/
 void create_gfx_task_structure(void) {
+#ifdef TARGET_NDS
+    gGfxSPTask->task.t.type = M_GFXTASK;
+    gGfxSPTask->task.t.data_ptr = (u64*) gGfxPool->gfxPool;
+    func_8008C214();
+#else
     gGfxSPTask->msgqueue = &gGfxVblankQueue;
     gGfxSPTask->msg = (OSMesg) 2;
     gGfxSPTask->task.t.type = M_GFXTASK;
@@ -296,6 +307,7 @@ void create_gfx_task_structure(void) {
     func_8008C214();
     gGfxSPTask->task.t.yield_data_ptr = (u64*) &gGfxSPTaskYieldBuffer;
     gGfxSPTask->task.t.yield_data_size = OS_YIELD_DATA_SIZE;
+#endif
 }
 
 void init_controllers(void) {
@@ -378,6 +390,7 @@ void func_80000BEC(void) {
     gPhysicalZBuffer = VIRTUAL_TO_PHYSICAL(&gZBuffer);
 }
 
+#ifndef TARGET_NDS // The DS port has no threads, see src/nds/nds_main.c
 void dispatch_audio_sptask(struct SPTask* spTask) {
     osWritebackDCacheAll();
     osSendMesg(&gSPTaskMesgQueue, spTask, OS_MESG_NOBLOCK);
@@ -394,6 +407,8 @@ void exec_display_list(struct SPTask* spTask) {
         sNextDisplaySPTask = spTask;
     }
 }
+
+#endif
 
 /**
  * Set default RCP (Reality Co-Processor) settings.
@@ -458,6 +473,9 @@ void config_gfx_pool(void) {
  * Selects the next framebuffer to be rendered and displayed.
  */
 void display_and_vsync(void) {
+#ifdef TARGET_NDS
+    exec_display_list(&gGfxPool->spTask);
+#else
     profiler_log_thread5_time(BEFORE_DISPLAY_LISTS);
     osRecvMesg(&gGfxVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
     exec_display_list(&gGfxPool->spTask);
@@ -467,6 +485,7 @@ void display_and_vsync(void) {
     profiler_log_thread5_time(THREAD5_END);
     osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
     crash_screen_set_framebuffer(gPhysicalFramebuffers[sRenderedFramebuffer]);
+#endif
 
     if (++sRenderedFramebuffer == 3) {
         sRenderedFramebuffer = 0;
@@ -477,6 +496,15 @@ void display_and_vsync(void) {
     gGlobalTimer++;
 }
 
+#ifdef TARGET_NDS
+void init_segment_ending_sequences(void) {
+    nds_reset_ending_segment();
+}
+
+void init_segment_racing(void) {
+    nds_reset_racing_segment();
+}
+#else
 void init_segment_ending_sequences(void) {
     bzero((void*) SEG_ENDING, SEG_ENDING_SIZE);
     osWritebackDCacheAll();
@@ -492,9 +520,13 @@ void init_segment_racing(void) {
     osInvalICache((void*) SEG_RACING, SEG_RACING_SIZE);
     osInvalDCache((void*) SEG_RACING, SEG_RACING_SIZE);
 }
+#endif
 
 void dma_copy(u8* dest, u8* romAddr, size_t size) {
 
+#ifdef TARGET_NDS
+    osPiStartDma(&gDmaIoMesg, 0, 0, (uintptr_t) romAddr, dest, size, &gDmaMesgQueue);
+#else
     osInvalDCache(dest, size);
     while (size > 0x100) {
         osPiStartDma(&gDmaIoMesg, 0, 0, (uintptr_t) romAddr, dest, 0x100, &gDmaMesgQueue);
@@ -507,6 +539,7 @@ void dma_copy(u8* dest, u8* romAddr, size_t size) {
         osPiStartDma(&gDmaIoMesg, 0, 0, (uintptr_t) romAddr, dest, size, &gDmaMesgQueue);
         osRecvMesg(&gDmaMesgQueue, &gMainReceivedMesg, 1);
     }
+#endif
 }
 
 /**
@@ -529,12 +562,18 @@ void setup_game_memory(void) {
 
     func_80000BEC();
 
+#ifdef TARGET_NDS
+    // The trig tables and segment 2 are part of the ARM9 binary. Main memory starts at 0x02000000,
+    // so with this base, segmented addresses in segment 2 are the same as pointers.
+    set_segment_base_addr(2, (void*) 0x02000000);
+#else
     // Initialize trig tables segment
     osInvalDCache((void*) TRIG_TABLES, TRIG_TABLES_SIZE);
     osPiStartDma(&gDmaIoMesg, 0, 0, TRIG_TABLES_ROM_START, (void*) TRIG_TABLES, TRIG_TABLES_SIZE, &gDmaMesgQueue);
     osRecvMesg(&gDmaMesgQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
 
     set_segment_base_addr(2, (void*) load_data(SEG_DATA_START, SEG_DATA_END));
+#endif
 
     commonCourseDataSize = COMMON_TEXTURES_SIZE;
     commonCourseDataSize = ALIGN16(commonCourseDataSize);
@@ -548,7 +587,7 @@ void setup_game_memory(void) {
                  &gDmaMesgQueue);
     osRecvMesg(&gDmaMesgQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
 
-    textureSegSize = *(uintptr_t*) (textureSegStart + 4);
+    textureSegSize = MIO0_SIZE(textureSegStart);
     textureSegSize = ALIGN16(textureSegSize);
     allocatedMemory = gNextFreeMemoryAddress;
     mio0decode((u8*) textureSegStart, (u8*) allocatedMemory);
@@ -594,7 +633,12 @@ void race_logic_loop(void) {
 
     switch (gActiveScreenMode) {
         case SCREEN_MODE_1P:
+#ifdef TARGET_NDS
+            // Physics run at a fixed 60 Hz, so catch up when frames take longer than 2 VBlanks
+            gTickSpeed = (sNumVBlanks < 2) ? 2 : (sNumVBlanks > 4) ? 4 : sNumVBlanks;
+#else
             gTickSpeed = 2;
+#endif
             replays_loop();
             if (gIsGamePaused == 0) {
                 for (i = 0; i < gTickSpeed; i++) {
@@ -908,6 +952,7 @@ void game_state_handler(void) {
     }
 }
 
+#ifndef TARGET_NDS // The DS port has no threads, see src/nds/nds_main.c
 void interrupt_gfx_sptask(void) {
     if (gActiveSPTask->task.t.type == M_GFXTASK) {
         gActiveSPTask->state = SPTASK_STATE_INTERRUPTED;
@@ -1099,6 +1144,8 @@ void thread3_video(UNUSED void* arg0) {
     }
 }
 
+#endif
+
 void func_800025D4(void) {
     func_80091B78();
     gActiveScreenMode = SCREEN_MODE_1P;
@@ -1208,6 +1255,7 @@ void thread5_game_loop(UNUSED void* arg) {
     }
 }
 
+#ifndef TARGET_NDS
 /**
  * Sound processing thread. Runs at 50 or 60 FPS according to osTvType.
  */
@@ -1232,3 +1280,4 @@ void thread4_audio(UNUSED void* arg) {
         profiler_log_thread4_time();
     }
 }
+#endif

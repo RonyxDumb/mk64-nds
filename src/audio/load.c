@@ -2,6 +2,9 @@
 #include <macros.h>
 
 #include "audio/load.h"
+#ifdef TARGET_NDS
+#include "nds/nds_main.h"
+#endif
 #include "audio/data.h"
 #include "audio/heap.h"
 #include "audio/internal.h"
@@ -878,6 +881,10 @@ void audio_init(void) {
     size = ALIGN16(size);
     gAlTbl = soundAlloc(&gAudioInitPool, size);
     audio_dma_copy_immediate(data, gAlTbl, size);
+#ifdef TARGET_NDS
+    // Samples are always in RAM, as the sound hardware reads them from there
+    data = nds_rom_to_ram(data);
+#endif
     func_800BB43C(gAlTbl, data);
 
     // Load bank sets for each sequence

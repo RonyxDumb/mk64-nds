@@ -100,7 +100,7 @@ uintptr_t set_segment_base_addr(s32 segment, void* addr) {
  * @param permits segment numbers from 0x0 to 0xF.
  */
 void* get_segment_base_addr(s32 segment) {
-    return (void*) (gSegmentTable[segment] | 0x80000000);
+    return (void*) PHYSICAL_TO_VIRTUAL(gSegmentTable[segment]);
 }
 
 /**
@@ -110,7 +110,7 @@ void* segmented_to_virtual(const void* addr) {
     size_t segment = (uintptr_t) addr >> 24;
     size_t offset = (uintptr_t) addr & 0x00FFFFFF;
 
-    return (void*) ((gSegmentTable[segment] + offset) | 0x80000000);
+    return (void*) PHYSICAL_TO_VIRTUAL(gSegmentTable[segment] + offset);
 }
 
 void move_segment_table_to_dmem(void) {
@@ -1352,7 +1352,7 @@ void* decompress_segments(u8* start, u8* end) {
     heapEnd = (u8*) gHeapEndPtr - size;
     // sp20 = temp_a0;
     dma_copy(heapEnd, start, size);
-    sp28 = *(u32*) (heapEnd + 4);
+    sp28 = MIO0_SIZE(heapEnd);
     sp28 = ALIGN16(sp28);
     freeSpace = (u32*) gNextFreeMemoryAddress;
     mio0decode(heapEnd, (u8*) freeSpace);

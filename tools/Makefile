@@ -6,7 +6,7 @@ MAKE = make
 CFLAGS := -I . -Wall -Wextra -Wno-unused-parameter -pedantic -std=c99 -O2 -s
 
 # Tools to compile
-PROGRAMS := mio0 n64graphics displaylist_packer n64cksum tkmk00 extract_data_for_mio
+PROGRAMS := mio0 n64graphics displaylist_packer n64cksum tkmk00 extract_data_for_mio n64graphics_le displaylist_packer_le nds_audio
 
 #==============================================================================#
 # Source Files and Flags for Each Tool                                         #
@@ -17,6 +17,15 @@ n64graphics_CFLAGS  := -DN64GRAPHICS_STANDALONE
 
 displaylist_packer_SOURCES := displaylist_packer.c
 displaylist_packer_CFLAGS  := -Wno-unused-result -I ../include -DF3DEX_GBI=1 -D_LANGUAGE_C=1
+
+# Little endian variants for the Nintendo DS(i) port
+n64graphics_le_SOURCES := n64graphics.c utils.c
+n64graphics_le_CFLAGS  := -DN64GRAPHICS_STANDALONE -DN64GRAPHICS_LE
+
+displaylist_packer_le_SOURCES := displaylist_packer.c
+displaylist_packer_le_CFLAGS  := $(displaylist_packer_CFLAGS) -DDLPACKER_LE
+
+nds_audio_SOURCES := nds_audio.c
 
 mio0_SOURCES := libmio0.c
 mio0_CFLAGS := -DMIO0_STANDALONE

@@ -8,3 +8,6 @@
 /torch/cmake-build-release/*
 __pycache__
 *.pyc
+/displaylist_packer_le
+/n64graphics_le
+/nds_audio

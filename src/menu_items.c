@@ -3455,14 +3455,14 @@ void* segmented_to_virtual_dupe(const void* addr) {
     size_t segment = (uintptr_t) addr >> 24;
     size_t offset = (uintptr_t) addr & 0x00FFFFFF;
 
-    return (void*) ((gSegmentTable[segment] + offset) + 0x80000000);
+    return (void*) PHYSICAL_TO_VIRTUAL(gSegmentTable[segment] + offset);
 }
 
 void* segmented_to_virtual_dupe_2(const void* addr) {
     size_t segment = (uintptr_t) addr >> 24;
     size_t offset = (uintptr_t) addr & 0x00FFFFFF;
 
-    return (void*) ((gSegmentTable[segment] + offset) + 0x80000000);
+    return (void*) PHYSICAL_TO_VIRTUAL(gSegmentTable[segment] + offset);
 }
 
 void load_menu_img(MenuTexture* addr) {

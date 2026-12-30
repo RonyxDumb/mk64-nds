@@ -40,10 +40,17 @@ typedef struct {
 } struct_D_802DFB80; // size = 0x920
 
 typedef struct {
+#ifdef TARGET_NDS // Bitfields start from the least significant bit
+    u16 alpha : 1;
+    u16 blue : 5;
+    u16 green : 5;
+    u16 red : 5;
+#else
     u16 red : 5;
     u16 green : 5;
     u16 blue : 5;
     u16 alpha : 1;
+#endif
 } RGBA5551;
 
 /*

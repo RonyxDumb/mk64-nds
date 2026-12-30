@@ -924,6 +924,18 @@ static int valid_config(const graphics_config *config)
    return 1;
 }
 
+#ifdef N64GRAPHICS_LE
+// The DS is little endian, so swap 16-bit texels at build time instead of at runtime
+static void swap_u16(uint8_t *data, int length)
+{
+   for (int i = 0; i + 1 < length; i += 2) {
+      uint8_t tmp = data[i];
+      data[i] = data[i + 1];
+      data[i + 1] = tmp;
+   }
+}
+#endif
+
 int main(int argc, char *argv[])
 {
    graphics_config config = default_config;
@@ -1058,6 +1070,9 @@ int main(int argc, char *argv[])
                uint8_t raw_pal[sizeof(pal.data)];
                for (int i = 0; i < pal.max; i++) {
                   write_u16_be(&raw_pal[2*i], pal.data[i]);
+#ifdef N64GRAPHICS_LE
+                  swap_u16(&raw_pal[2*i], 2);
+#endif
                }
                pal_length = pal.max * sizeof(pal.data[0]);
                INFO("Writing 0x%X bytes to offset 0x%X of \"%s\"\n", pal_length, config.pal_offset, config.pal_filename);
@@ -1081,6 +1096,11 @@ int main(int argc, char *argv[])
             ERROR("Error converting to raw format\n");
             return EXIT_FAILURE;
          }
+#ifdef N64GRAPHICS_LE
+         if (config.format.depth == 16) {
+            swap_u16(raw, length);
+         }
+#endif
          INFO("Writing 0x%X bytes to offset 0x%X of \"%s\"\n", length, config.bin_offset, config.bin_filename);
          flength = fprint_write_output(bin_fp, config.encoding, raw, length);
          if (config.encoding == ENCODING_RAW && flength != length) {

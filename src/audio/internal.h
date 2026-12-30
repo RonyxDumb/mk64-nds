@@ -249,6 +249,15 @@ struct AdsrState {
 }; // size = 0x20, 0x24 in EU
 
 struct ReverbBitsData {
+#ifdef TARGET_NDS // bit fields start with the lowest bit
+    u8 strongLeft : 1;
+    u8 strongRight : 1;
+    u8 stereoHeadsetEffects : 2;
+    u8 usesHeadsetPanEffects : 1;
+    u8 bit2 : 1;
+    u8 bit1 : 1;
+    u8 bit0 : 1;
+#else
     /* 0x00 */ u8 bit0 : 1;
     /* 0x00 */ u8 bit1 : 1;
     /* 0x00 */ u8 bit2 : 1;
@@ -256,6 +265,7 @@ struct ReverbBitsData {
     /* 0x00 */ u8 stereoHeadsetEffects : 2;
     /* 0x00 */ u8 strongRight : 1;
     /* 0x00 */ u8 strongLeft : 1;
+#endif
 };
 
 union ReverbBits {
@@ -598,20 +608,40 @@ struct EuAudioCmd {
 
 struct EuAudioCmd {
     union {
+#ifdef TARGET_NDS // little endian
+        struct {
+            u8 arg3;
+            u8 arg2;
+            u8 bankId;
+            u8 op;
+        } s;
+#else
         struct {
             u8 op;
             u8 bankId;
             u8 arg2;
             u8 arg3;
         } s;
+#endif
         u32 first;
     } u;
     union {
         s32 as_s32;
         u32 as_u32;
         f32 as_f32;
+#ifdef TARGET_NDS
+        struct {
+            u8 pad0[3];
+            u8 as_u8;
+        };
+        struct {
+            u8 pad1[3];
+            s8 as_s8;
+        };
+#else
         u8 as_u8;
         s8 as_s8;
+#endif
     } u2;
 };
 

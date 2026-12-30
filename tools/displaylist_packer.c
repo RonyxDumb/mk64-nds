@@ -87,6 +87,12 @@ int main(int argc, char *argv[]) {
     return 0;
 }
 
+#ifdef DLPACKER_LE
+// Input is made of little endian words, but the first word still comes first
+uint64_t swap_endian(uint64_t value) {
+    return (value << 32) | (value >> 32);
+}
+#else
 uint64_t swap_endian(uint64_t value) {
     uint64_t result = 0;
     int i;
@@ -95,6 +101,7 @@ uint64_t swap_endian(uint64_t value) {
     }
     return result;
 }
+#endif
 
 uint32_t compressB1(uint8_t a, uint8_t b, uint8_t c) {
     return (a / 2) | ((b / 2) << 5) | ((c / 2) << 10);

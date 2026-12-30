@@ -20,6 +20,15 @@ DEFINES :=
 # Build for the N64 (turn this off for ports)
 TARGET_N64 ?= 1
 
+# Build for the Nintendo DS(i) with 'make TARGET_NDS=1'. See docs/nds.md
+TARGET_NDS ?= 0
+ifeq ($(TARGET_NDS),1)
+  TARGET_N64   := 0
+  COMPILER     := gcc
+  NON_MATCHING := 1
+  COMPARE      := 0
+endif
+
 # COMPILER - selects the C compiler to use
 #   ido - uses the SGI IRIS Development Option compiler, which is used to build
 #         an original matching N64 ROM
@@ -94,6 +103,11 @@ else ifeq ($(COMPILER),gcc)
   NON_MATCHING := 1
   VERSION_ASFLAGS := --defsym AVOID_UB=1
   MIPSISET     := -mips3
+endif
+
+ifeq ($(TARGET_NDS),1)
+  DEFINES  += TARGET_NDS=1
+  MIPSISET :=
 endif
 
 
@@ -222,7 +236,11 @@ endif
 
 BUILD_DIR_BASE := build
 # BUILD_DIR is location where all build artifacts are placed
+ifeq ($(TARGET_NDS),1)
+BUILD_DIR      := $(BUILD_DIR_BASE)/$(VERSION)_nds
+else
 BUILD_DIR      := $(BUILD_DIR_BASE)/$(VERSION)
+endif
 ROM            := $(BUILD_DIR)/$(TARGET).z64
 ELF            := $(BUILD_DIR)/$(TARGET).elf
 LD_SCRIPT      := mk64.ld
@@ -297,8 +315,16 @@ models/%: models/%.json
 # Compiler Options                                                             #
 #==============================================================================#
 
+# BlocksDS toolchain, used for the Nintendo DS(i)
+ifeq ($(TARGET_NDS),1)
+  WONDERFUL_TOOLCHAIN ?= /opt/wonderful
+  export BLOCKSDS     ?= $(WONDERFUL_TOOLCHAIN)/thirdparty/blocksds/core
+  CROSS               := $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-arm-none-eabi/bin/arm-none-eabi-
+  ifeq ($(wildcard $(CROSS)gcc),)
+    $(error BlocksDS toolchain not found at $(WONDERFUL_TOOLCHAIN), see docs/nds.md)
+  endif
 # detect prefix for MIPS toolchain
-ifneq ($(CROSS),)
+else ifneq ($(CROSS),)
 else ifneq ($(call find-command,mips64-elf-ld),)
   CROSS := mips64-elf-
 # else ifneq ($(call find-command,mips-n64-ld),)
@@ -376,6 +402,10 @@ LDFLAGS = -T undefined_syms.txt -T $(BUILD_DIR)/$(LD_SCRIPT) -Map $(BUILD_DIR)/$
 # Ensure that gcc treats the code as 32-bit
 CC_CHECK += -m32
 
+ifeq ($(TARGET_NDS),1)
+  include nds/flags.mk
+endif
+
 # Prevent a crash with -sopt
 export LANG := C
 
@@ -387,8 +417,19 @@ export LANG := C
 
 MIO0TOOL              := $(TOOLS_DIR)/mio0
 N64CKSUM              := $(TOOLS_DIR)/n64cksum
+ifeq ($(TARGET_NDS),1)
+# Same tool, but 16-bit textures and palettes are written in little endian
+N64GRAPHICS           := $(TOOLS_DIR)/n64graphics_le
+else
 N64GRAPHICS           := $(TOOLS_DIR)/n64graphics
+endif
+ifeq ($(TARGET_NDS),1)
+DLPACKER              := $(TOOLS_DIR)/displaylist_packer_le
+SET_O32ABI            := @true
+else
 DLPACKER              := $(TOOLS_DIR)/displaylist_packer
+SET_O32ABI            := $(V)$(PYTHON) $(TOOLS_DIR)/set_o32abi_bit.py
+endif
 BIN2C                 := $(PYTHON) $(TOOLS_DIR)/bin2c.py
 EXTRACT_DATA_FOR_MIO  := $(TOOLS_DIR)/extract_data_for_mio
 ASSET_EXTRACT         := $(PYTHON) $(TOOLS_DIR)/new_extract_assets.py
@@ -442,7 +483,11 @@ endif
 # Main Targets                                                                 #
 #==============================================================================#
 
+ifeq ($(TARGET_NDS),1)
+all: nds
+else
 all: $(ROM)
+endif
 ifeq ($(COMPARE),1)
 	@$(PRINT) "$(GREEN)Checking if ROM matches.. $(NO_COL)\n"
 	@$(SHA1SUM) -c $(TARGET).sha1 > $(NULL_OUT) && $(PRINT) "$(TARGET): $(GREEN)OK$(NO_COL)\n" || ($(PRINT) "$(YELLOW)Building the ROM file has succeeded, but does not match the original ROM.\nThis is expected, and not an error, if you are making modifications.\nTo silence this message, use 'make COMPARE=0.' $(NO_COL)\n" && $(FALSE))
@@ -526,7 +571,7 @@ $(BUILD_DIR)/src/crash_screen.o: src/crash_screen.c
 	$(V)$(N64GRAPHICS) -i $(BUILD_DIR)/textures/crash_screen/crash_screen_font.ia1.inc.c -g textures/crash_screen/crash_screen_font.ia1.png -f ia1 -s u8
 	@$(CC_CHECK) $(CC_CHECK_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $<
 	$(V)$(CC) -c $(CFLAGS) -o $@ $<
-	$(V)$(PYTHON) $(TOOLS_DIR)/set_o32abi_bit.py $@
+	$(SET_O32ABI) $@
 
 #==============================================================================#
 # Common Textures Segment Generation                                           #
@@ -551,7 +596,7 @@ $(BUILD_DIR)/assets/code/common_data/common_data.o: assets/code/common_data/comm
 	@$(PRINT) "$(GREEN)Compiling Common Textures:  $(BLUE)$@ $(NO_COL)\n"
 	@$(CC_CHECK) $(CC_CHECK_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $<
 	$(V)$(CC) -c $(CFLAGS) -o $@ $<
-	$(V)$(PYTHON) $(TOOLS_DIR)/set_o32abi_bit.py $@
+	$(SET_O32ABI) $@
 
 
 
@@ -644,7 +689,7 @@ $(BUILD_DIR)/%.o: %.c
 	$(call print,Compiling:,$<,$@)
 	$(V)$(CC_CHECK) $(CC_CHECK_CFLAGS) -MMD -MP -MT $@ -MF $(BUILD_DIR)/$*.d $<
 	$(V)$(CC) -c $(CFLAGS) -o $@ $<
-	$(V)$(PYTHON) $(TOOLS_DIR)/set_o32abi_bit.py $@
+	$(SET_O32ABI) $@
 
 $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
 	$(call print,Compiling:,$<,$@)
@@ -778,6 +823,10 @@ $(BUILD_DIR)/$(TARGET).hex: $(TARGET).z64
 $(BUILD_DIR)/$(TARGET).objdump: $(ELF)
 	$(V)$(OBJDUMP) -D $< > $@
 
+
+ifeq ($(TARGET_NDS),1)
+include nds/rules.mk
+endif
 
 .PHONY: all clean distclean distclean_assets default diff test load assets
 # with no prerequisites, .SECONDARY causes no intermediate target to be removed

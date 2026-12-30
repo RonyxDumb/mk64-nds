@@ -42,8 +42,31 @@ extern u8 _startupLogoSegmentRomEnd[];
 
 #define SEG_START 0x80000000
 
+#ifdef TARGET_NDS
+
+// Code segments are always resident. Only the memory pool is kept, and course data is
+// allocated from its end instead of the start of the racing or ending segments.
+#define MEMORY_POOL_SIZE 0x200000
+extern u8 sMemoryPool[MEMORY_POOL_SIZE];
+
+#undef SEG_START
+#define SEG_START 0x00000000
+#define MEMORY_POOL_START (uintptr_t) &sMemoryPool[0]
+#define MEMORY_POOL_END (uintptr_t) &sMemoryPool[MEMORY_POOL_SIZE]
+#define SEG_ENDING MEMORY_POOL_END
+#define SEG_RACING MEMORY_POOL_END
+
+#define COMMON_TEXTURES_ROM_START (uintptr_t) &_common_texturesSegmentRomStart[0]
+#define COMMON_TEXTURES_SIZE (ptrdiff_t) (&_common_texturesSegmentRomEnd[0] - &_common_texturesSegmentRomStart[0])
+
+#define CEREMONY_DATA_ROM_START &_ceremonyDataSegmentRomStart[0]
+#define CEREMONY_DATA_ROM_END &_ceremonyDataSegmentRomEnd[0]
+
+#define STARTUP_LOGO_ROM_START &_startupLogoSegmentRomStart[0]
+#define STARTUP_LOGO_ROM_END &_startupLogoSegmentRomEnd[0]
+
 // Defines duplicated even if the same for both for easier readability
-#ifdef AVOID_UB
+#elif defined(AVOID_UB)
 
 #define MEMORY_POOL_START (uintptr_t) &_memoryPoolSegmentNoloadStart[0]
 #define MEMORY_POOL_END (uintptr_t) &_memoryPoolSegmentNoloadEnd[0]
