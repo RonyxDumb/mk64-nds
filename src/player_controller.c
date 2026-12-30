@@ -502,10 +502,21 @@ void func_80027EDC(Player* player, s8 playerId) {
 
 void func_80028864(Player* player, Camera* camera, s8 playerId, s8 screenId) {
     u16 isVisible;
+#ifdef TARGET_NDS
+    static u8 sIsVisible[NUM_PLAYERS];
+#endif
 
     if (!(player->type & PLAYER_START_SEQUENCE)) {
         switch (gActiveScreenMode) {
             case SCREEN_MODE_1P:
+#ifdef TARGET_NDS
+                // Once per frame is enough
+                if (gIsFirstTick) {
+                    sIsVisible[playerId] = check_player_camera_collision(player, camera1, (f32) D_8016557C, 0.0f);
+                }
+                isVisible = sIsVisible[playerId];
+                break;
+#endif
                 isVisible = check_player_camera_collision(player, camera1, (f32) D_8016557C, 0.0f);
                 break;
             case SCREEN_MODE_2P_SPLITSCREEN_HORIZONTAL:

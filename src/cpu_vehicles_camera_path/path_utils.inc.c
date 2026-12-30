@@ -302,6 +302,53 @@ s16 find_closest_path_point_track_section(f32 posX, f32 posY, f32 posZ, u16 trac
  * Only considers path within 500 units of(posX, posY, posZ)
  * Looks 3 path behind and 6 path ahead of pathPointIndex
  **/
+#ifdef TARGET_NDS
+/**
+ * Find the closest path point around a given one, optionally only in a section of the track.
+ * Distances are calculated with integers in units of a half.
+ */
+static s16 find_path_point(f32 posX, f32 posY, f32 posZ, s16 pathPointIndex, s32 pathIndex, s32 trackSectionId,
+                           u32 minimumDistance) {
+    s32 count = gPathCountByPathIndex[pathIndex];
+    s32 x = posX * 2.0f, y = posY * 2.0f, z = posZ * 2.0f;
+    s32 index = pathPointIndex - 3, nearest = -1, i;
+    TrackPathPoint* points = gTrackPaths[pathIndex];
+
+    while (index < 0) {
+        index += count;
+    }
+    while (index >= count) {
+        index -= count;
+    }
+    for (i = 0; i < 10; i++) {
+        TrackPathPoint* point = &points[index];
+
+        if (trackSectionId < 0 || point->trackSectionId == trackSectionId) {
+            s32 distX = point->posX * 2 - x, distY = point->posY * 2 - y, distZ = point->posZ * 2 - z;
+
+            if (distX < 1000 && distX > -1000 && distY < 1000 && distY > -1000 && distZ < 1000 && distZ > -1000) {
+                u32 distance = distX * distX + distY * distY + distZ * distZ;
+                if (distance < minimumDistance) {
+                    minimumDistance = distance;
+                    nearest = index;
+                }
+            }
+        }
+        if (++index == count) {
+            index = 0;
+        }
+    }
+    return nearest;
+}
+
+s16 update_path_index_with_track(f32 posX, f32 posY, f32 posZ, s16 pathPointIndex, s32 pathIndex, u16 trackSectionId) {
+    return find_path_point(posX, posY, posZ, pathPointIndex, pathIndex, trackSectionId, 1000 * 1000);
+}
+
+s16 update_path_index(f32 posX, f32 posY, f32 posZ, s16 pathPointIndex, s32 pathIndex) {
+    return find_path_point(posX, posY, posZ, pathPointIndex, pathIndex, -1, 800 * 800);
+}
+#else
 s16 update_path_index_with_track(f32 posX, f32 posY, f32 posZ, s16 pathPointIndex, s32 pathIndex, u16 trackSectionId) {
     s16 nearestPathPointIndex;
     s16 searchIndex;
@@ -391,6 +438,7 @@ s16 update_path_index(f32 posX, f32 posY, f32 posZ, s16 pathPointIndex, s32 path
     }
     return nearestPathPointIndex;
 }
+#endif
 
 void tweak_path_index_wario_stadium(UNUSED f32 posX, f32 posY, UNUSED f32 posZ, s16* pathPointIndex, UNUSED s32 arg4) {
     s16 var_v0;

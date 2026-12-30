@@ -893,6 +893,29 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
                 }
             }
             fullH = 0;
+        } else if (tile->fmt == G_IM_FMT_CI && width == fullW && (bpp == 4 || bpp == 8)) {
+            // Colors only have to be exchanged because of transparency
+            u8 swap[256];
+            for (i = 0; i < 256; i++) {
+                swap[i] = !isTransparent || i >= paletteSize ? i : transparent[i] ? 0 : (i == 0) ? swapIndex : i;
+            }
+            for (y = 0; y < height; y++) {
+                const u8* row = addr + stride * y;
+                u32* dest = (u32*) (out + ((bits * y << logW) >> 3));
+                if (bpp == 8) {
+                    for (x = 0; x < fullW; x += 4, row += 4) {
+                        *dest++ = swap[row[0]] | (swap[row[1]] << 8) | (swap[row[2]] << 16) | (swap[row[3]] << 24);
+                    }
+                } else {
+                    for (x = 0; x < fullW; x += 8, row += 4) {
+                        u32 a = row[0], b = row[1], c = row[2], d = row[3];
+                        *dest++ = swap[a >> 4] | (swap[a & 15] << 4) | (swap[b >> 4] << 8) | (swap[b & 15] << 12) |
+                                  (swap[c >> 4] << 16) | (swap[c & 15] << 20) | (swap[d >> 4] << 24) |
+                                  (swap[d & 15] << 28);
+                    }
+                }
+            }
+            fullH = 0;
         }
         for (y = 0; y < fullH; y++) {
             const u8* row = addr + stride * ((y < height) ? y : height - 1);

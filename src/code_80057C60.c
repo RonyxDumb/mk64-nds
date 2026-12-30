@@ -6783,6 +6783,12 @@ void func_8006E420(Player* player, s8 playerIndex, s8 arg2) {
             func_8006D194(player, playerIndex, arg2);
         }
 
+#ifdef TARGET_NDS
+        // Players that aren't in view don't need particles
+        if ((player->effects & LOST_RACE_EFFECT) && !(player->type & PLAYER_HUMAN) && gGamestate == RACING) {
+            return;
+        }
+#endif
         for (temp_s0 = 0; temp_s0 < 10; ++temp_s0) {
             func_8006CEC0(player, temp_s0, playerIndex, arg2);
             if (((player->type & PLAYER_HUMAN) == PLAYER_HUMAN) || (gGamestate == ENDING)) {
