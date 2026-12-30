@@ -40,6 +40,7 @@ static s8 sNoteChannel[MAX_NOTES]; // channel + 1
 static s8 sChannelNote[NUM_CHANNELS]; // note + 1
 static u32 sChannelLevel[NUM_CHANNELS];
 static u32 sUpdate;
+static u8 sSampleHint[MAX_NOTES];
 static u8 sWaiting[MAX_NOTES]; // for the sample to be loaded
 
 static void release_channel(int note) {
@@ -104,7 +105,7 @@ static void update_note(int index) {
         isLoop = sample->loop->count != 0;
         source = (u32) sample->sampleAddr;
         if (source < 0x01000000) {
-            source = (u32) nds_find_sample(source, sample->sampleSize);
+            source = (u32) nds_find_sample(source, sample->sampleSize, &sSampleHint[index]);
             if (source == 0) {
                 sWaiting[index] |= start;
                 release_channel(index);

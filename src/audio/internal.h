@@ -1,6 +1,11 @@
 #ifndef AUDIO_INTERNAL_H
 #define AUDIO_INTERNAL_H
 
+#ifdef TARGET_NDS
+// Notes are only updated once per frame, but sequences keep the timing they have on the N64
+#define NDS_SEQUENCE_STEPS 3
+#endif
+
 #include <ultra64.h>
 
 #define SEQUENCE_PLAYERS 4

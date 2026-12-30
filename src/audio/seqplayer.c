@@ -1533,7 +1533,14 @@ void process_sequences(UNUSED s32 iterationsRemaining) {
     s32 i;
     for (i = 0; i < SEQUENCE_PLAYERS; i++) {
         if (gSequencePlayers[i].enabled == true) {
+#ifdef TARGET_NDS
+            s32 step;
+            for (step = 0; step < NDS_SEQUENCE_STEPS; step++) {
+                sequence_player_process_sequence(&gSequencePlayers[i]);
+            }
+#else
             sequence_player_process_sequence(&gSequencePlayers[i]);
+#endif
             sequence_player_process_sound(&gSequencePlayers[i]);
         }
     }

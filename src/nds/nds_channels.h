@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-// The audio engine runs 3 updates for each frame, as configured by audio_reset_session()
-#define AUDIO_UPDATE_RATE 180
+// Once per frame. See also NDS_SEQUENCE_STEPS
+#define AUDIO_UPDATE_RATE 60
 
 /**
  * State of the sound channels, written by the ARM9 and played by the ARM7.

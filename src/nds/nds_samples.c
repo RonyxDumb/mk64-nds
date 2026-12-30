@@ -10,7 +10,7 @@
 
 #define MAX_SAMPLES 256
 #define MAX_REQUESTS 64
-#define NO_REPLACE_TIME 4 // updates for which the ARM7 may still use the old channel state
+#define NO_REPLACE_TIME 2 // updates for which the ARM7 may still use the old channel state
 
 struct Sample {
     u32 rom; // position in the ROM data
@@ -58,14 +58,19 @@ void nds_request_sample(u32 rom, u32 size) {
 
 /**
  * Get the address of a sample that is about to be played, or NULL if it has to be loaded first.
- * Only used by the audio interrupt.
+ * Only used by the audio interrupt. The hint is where the sample was the last time.
  */
-void* nds_find_sample(u32 rom, u32 size) {
-    int i;
+void* nds_find_sample(u32 rom, u32 size, u8* hint) {
+    int i = *hint;
 
+    if (i < sNumSamples && sSamples[i].rom == rom && sSamples[i].ready) {
+        sSamples[i].lastUse = sTime;
+        return sCache + sSamples[i].start;
+    }
     for (i = 0; i < sNumSamples; i++) {
         if (sSamples[i].rom == rom) {
             sSamples[i].lastUse = sTime;
+            *hint = i;
             return sSamples[i].ready ? sCache + sSamples[i].start : NULL;
         }
     }

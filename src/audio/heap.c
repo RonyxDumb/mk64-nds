@@ -615,7 +615,11 @@ void audio_reset_session(void) {
     gAudioBufferParameters.samplesPerFrameTarget = ALIGN16(gAudioBufferParameters.frequency / gRefreshRate);
     gAudioBufferParameters.minAiBufferLength = gAudioBufferParameters.samplesPerFrameTarget - 0x10;
     gAudioBufferParameters.maxAiBufferLength = gAudioBufferParameters.samplesPerFrameTarget + 0x10;
+#ifdef TARGET_NDS
+    gAudioBufferParameters.updatesPerFrame = 1;
+#else
     gAudioBufferParameters.updatesPerFrame = ((gAudioBufferParameters.samplesPerFrameTarget + 0x10) / 192) + 1;
+#endif
     gAudioBufferParameters.samplesPerUpdate =
         (gAudioBufferParameters.samplesPerFrameTarget / gAudioBufferParameters.updatesPerFrame) & ~0x0007;
     gAudioBufferParameters.samplesPerUpdateMax = gAudioBufferParameters.samplesPerUpdate + 8;
@@ -627,6 +631,10 @@ void audio_reset_session(void) {
     gVolume = temp_s6->volume;
     gTempoInternalToExternal =
         (u32) (((gAudioBufferParameters.updatesPerFrame * 2880000.0f) / gTatumsPerBeat) / D_803B7178);
+#ifdef TARGET_NDS
+    gTempoInternalToExternal =
+        (u32) (((NDS_SEQUENCE_STEPS * 2880000.0f) / gTatumsPerBeat) / D_803B7178);
+#endif
     gAudioBufferParameters.presetUnk4 = temp_s6->unk1;
     gAudioBufferParameters.samplesPerFrameTarget *= gAudioBufferParameters.presetUnk4;
     gAudioBufferParameters.maxAiBufferLength *= gAudioBufferParameters.presetUnk4;

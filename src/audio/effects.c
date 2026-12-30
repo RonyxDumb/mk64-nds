@@ -87,7 +87,11 @@ f32 get_portamento_freq_scale(struct Portamento* p) {
     u32 v0;
     f32 result;
 
+#ifdef TARGET_NDS
+    p->cur += p->speed * NDS_SEQUENCE_STEPS;
+#else
     p->cur += p->speed;
+#endif
     v0 = (u32) p->cur;
 
     if (v0 > 127) {
@@ -100,7 +104,11 @@ f32 get_portamento_freq_scale(struct Portamento* p) {
 
 s16 get_vibrato_pitch_change(struct VibratoState* vib) {
     s32 index;
+#ifdef TARGET_NDS
+    vib->time += (s32) vib->rate * NDS_SEQUENCE_STEPS;
+#else
     vib->time += (s32) vib->rate;
+#endif
     index = (vib->time >> 10) & 0x3F;
     return vib->curve[index] >> 8;
 }
@@ -111,9 +119,18 @@ f32 get_vibrato_freq_scale(struct VibratoState* vib) {
     f32 result;
 
     if (vib->delay != 0) {
+#ifdef TARGET_NDS
+        vib->delay = (vib->delay > NDS_SEQUENCE_STEPS) ? vib->delay - NDS_SEQUENCE_STEPS : 0;
+#else
         vib->delay--;
+#endif
         return 1;
     }
+
+#ifdef TARGET_NDS
+    s32 step;
+    for (step = 0; step < NDS_SEQUENCE_STEPS; step++) {
+#endif
 
     if (vib->extentChangeTimer) {
         if (vib->extentChangeTimer == 1) {
@@ -142,6 +159,10 @@ f32 get_vibrato_freq_scale(struct VibratoState* vib) {
             vib->rate = (s32) vib->seqChannel->vibratoRateTarget;
         }
     }
+
+#ifdef TARGET_NDS
+    }
+#endif
 
     if (vib->extent == 0) {
         return 1.0f;
@@ -276,7 +297,11 @@ f32 adsr_update(struct AdsrState* adsr) {
             if (adsr->sustain != 0.0f && state == ADSR_STATE_DECAY) {
                 if (adsr->current < adsr->sustain) {
                     adsr->current = adsr->sustain;
+#ifdef TARGET_NDS
+                    adsr->delay = 128 / NDS_SEQUENCE_STEPS;
+#else
                     adsr->delay = 128;
+#endif
                     adsr->state = ADSR_STATE_SUSTAIN;
                 }
                 break;
