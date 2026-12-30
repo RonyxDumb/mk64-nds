@@ -910,9 +910,9 @@ static int setup_texture(const struct Tile* tile, const s16 base[3], const s16 t
                     } else if (bpp == 8) {
                         intensity = (value >> 4) * 17;
                         alpha = (value & 15) * 17;
-                    } else { // the bytes of IA16 textures are kept in order
-                        intensity = row[sx * 2];
-                        alpha = row[sx * 2 + 1];
+                    } else {
+                        intensity = value >> 8;
+                        alpha = value & 0xFF;
                     }
                     if (!usesAlpha) {
                         alpha = 255;
